@@ -5,9 +5,17 @@ from backend.app.core.database import init_db
 from backend.app.api.v1.health import router as health_router
 from backend.app.api.v1.analytics import router as analytics_router
 from backend.app.api.v1.investigations import router as investigations_router
+from backend.app.api.v1.documents import router as documents_router
+from backend.app.api.v1.connectors import router as connectors_router
 
 # Initialize database schema upon application startup
 init_db()
+
+# Populate default RAG knowledge corpus from synthetic datasets
+try:
+    import backend.app.rag.init_rag  # noqa: F401
+except Exception:
+    pass
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -28,6 +36,8 @@ app.add_middleware(
 app.include_router(health_router, prefix=settings.API_V1_STR, tags=["Health"])
 app.include_router(analytics_router, prefix=settings.API_V1_STR, tags=["Deterministic Analytics"])
 app.include_router(investigations_router, prefix=settings.API_V1_STR, tags=["Multi-Agent Investigations"])
+app.include_router(documents_router, prefix=settings.API_V1_STR, tags=["RAG & Documents"])
+app.include_router(connectors_router, prefix=settings.API_V1_STR, tags=["External Data Connectors"])
 
 
 @app.get("/")
