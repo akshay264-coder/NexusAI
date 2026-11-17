@@ -33,3 +33,59 @@ export async function fetchInvestigations(): Promise<Investigation[]> {
     return [];
   }
 }
+
+export async function fetchFinancialAnalysis(statement?: any): Promise<any> {
+  const res = await fetch(`${API_BASE}/analytics/financial`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: statement ? JSON.stringify(statement) : undefined,
+  });
+  if (!res.ok) throw new Error('Failed to calculate financial metrics');
+  return res.json();
+}
+
+export async function fetchSupplierRiskReport(suppliers?: any): Promise<any> {
+  const res = await fetch(`${API_BASE}/analytics/suppliers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: suppliers ? JSON.stringify(suppliers) : undefined,
+  });
+  if (!res.ok) throw new Error('Failed to analyze suppliers');
+  return res.json();
+}
+
+export async function fetchOperationalReport(inventory?: any): Promise<any> {
+  const res = await fetch(`${API_BASE}/analytics/operational`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: inventory ? JSON.stringify(inventory) : undefined,
+  });
+  if (!res.ok) throw new Error('Failed to analyze inventory operations');
+  return res.json();
+}
+
+export async function runScenarioSimulation(params: any): Promise<any> {
+  const res = await fetch(`${API_BASE}/analytics/simulation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Failed to run scenario simulation');
+  return res.json();
+}
+
+export async function fetchCrossDomainPropagation(supplierId: string = 'SUP-001', disruptionDays: number = 45): Promise<any> {
+  const res = await fetch(`${API_BASE}/analytics/propagation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ supplier_id: supplierId, disruption_days: disruptionDays }),
+  });
+  if (!res.ok) throw new Error('Failed to trace cross-domain risk');
+  return res.json();
+}
+
+export async function fetchDefaultDatasets(): Promise<any> {
+  const res = await fetch(`${API_BASE}/analytics/datasets/default`);
+  if (!res.ok) throw new Error('Failed to fetch default datasets');
+  return res.json();
+}

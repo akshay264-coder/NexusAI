@@ -1,0 +1,244 @@
+from typing import List, Optional
+from backend.app.schemas.analytics import (
+    ScenarioParameters,
+    SimulationMetrics,
+    ScenarioSimulationResult,
+    FinancialStatementInput,
+    InventoryRecord,
+)
+
+
+class ScenarioSimulationEngine:
+    """Deterministic scenario simulation engine modeling operational shock propagation and financial stress testing."""
+
+    # Default baseline figures for Apex Global Technologies (2024-Q4)
+    DEFAULT_BASELINE_FINANCIALS = {
+        "revenue": 155_000_000.0,
+        "cogs": 103_000_000.0,
+        "gross_profit": 52_000_000.0,
+        "operating_expenses": 29_000_000.0,
+        "operating_income": 23_000_000.0,
+        "net_income": 17_600_000.0,
+        "cash_balance": 49_000_000.0,
+        "current_assets": 129_000_000.0,
+        "current_liabilities": 48_000_000.0,
+    }
+
+    # Default parts catalog
+    DEFAULT_PARTS_CATALOG = {
+        "SUP-001": {
+            "part_id": "PART-MCU-88",
+            "part_name": "Edge AI Microcontroller 5nm",
+            "current_stock": 22_500,
+            "daily_consumption": 750,
+            "daily_revenue_impact": 1_250_000.0,
+            "unit_cost": 145.0,
+        },
+        "SUP-002": {
+            "part_id": "PART-OPT-12",
+            "part_name": "Ultra-Wide Dual Aperture Lens",
+            "current_stock": 18_000,
+            "daily_consumption": 450,
+            "daily_revenue_impact": 750_000.0,
+            "unit_cost": 68.0,
+        },
+        "SUP-003": {
+            "part_id": "PART-PCB-04",
+            "part_name": "12-Layer HDI Substrate",
+            "current_stock": 32_000,
+            "daily_consumption": 1000,
+            "daily_revenue_impact": 450_000.0,
+            "unit_cost": 24.5,
+        },
+        "SUP-004": {
+            "part_id": "PART-THM-99",
+            "part_name": "Vapor Chamber Heat Sink",
+            "current_stock": 9_600,
+            "daily_consumption": 600,
+            "daily_revenue_impact": 1_000_000.0,
+            "unit_cost": 38.0,
+        },
+        "SUP-005": {
+            "part_id": "PART-BAT-50",
+            "part_name": "Graphene Reinforced Cell 5000mAh",
+            "current_stock": 14_400,
+            "daily_consumption": 800,
+            "daily_revenue_impact": 1_250_000.0,
+            "unit_cost": 42.0,
+        },
+    }
+
+    @classmethod
+    def simulate(
+        cls,
+        params: ScenarioParameters,
+        financial_baseline: Optional[FinancialStatementInput] = None,
+        inventory_items: Optional[List[InventoryRecord]] = None,
+    ) -> ScenarioSimulationResult:
+        # 1. Resolve baseline financial metrics
+        if financial_baseline and financial_baseline.revenue:
+            base_rev = financial_baseline.revenue
+            base_cogs = financial_baseline.cogs or (base_rev * 0.66)
+            base_gp = financial_baseline.gross_profit or (base_rev - base_cogs)
+            base_ni = financial_baseline.net_income or (base_rev * 0.11)
+            base_cash = financial_baseline.cash_and_equivalents or (base_rev * 0.30)
+            base_ca = financial_baseline.current_assets or (base_rev * 0.83)
+            base_cl = financial_baseline.current_liabilities or (base_rev * 0.31)
+        else:
+            base_rev = cls.DEFAULT_BASELINE_FINANCIALS["revenue"]
+            base_cogs = cls.DEFAULT_BASELINE_FINANCIALS["cogs"]
+            base_gp = cls.DEFAULT_BASELINE_FINANCIALS["gross_profit"]
+            base_ni = cls.DEFAULT_BASELINE_FINANCIALS["net_income"]
+            base_cash = cls.DEFAULT_BASELINE_FINANCIALS["cash_balance"]
+            base_ca = cls.DEFAULT_BASELINE_FINANCIALS["current_assets"]
+            base_cl = cls.DEFAULT_BASELINE_FINANCIALS["current_liabilities"]
+
+        base_wc = base_ca - base_cl
+        base_cr = round(base_ca / base_cl, 2) if base_cl > 0 else 0.0
+
+        baseline_metric_obj = SimulationMetrics(
+            production_downtime_days=0.0,
+            units_lost=0.0,
+            revenue_loss_usd=0.0,
+            cogs_impact_usd=0.0,
+            gross_profit_usd=base_gp,
+            net_income_usd=base_ni,
+            working_capital_usd=base_wc,
+            cash_balance_usd=base_cash,
+            current_ratio=base_cr,
+        )
+
+        # 2. Resolve target component and inventory buffer
+        supp_id = params.affected_supplier_id or "SUP-001"
+        part_info = cls.DEFAULT_PARTS_CATALOG.get(
+            supp_id, cls.DEFAULT_PARTS_CATALOG["SUP-001"]
+        )
+
+        # If custom inventory was provided, search for matching supplier part
+        if inventory_items:
+            for item in inventory_items:
+                if item.supplier_id == supp_id:
+                    part_info = {
+                        "part_id": item.part_id,
+                        "part_name": item.part_name,
+                        "current_stock": item.current_stock_units,
+                        "daily_consumption": item.daily_consumption_units,
+                        "daily_revenue_impact": item.daily_revenue_impact_usd,
+                        "unit_cost": item.unit_cost_usd,
+                    }
+                    break
+
+        part_id = part_info["part_id"]
+        part_name = part_info["part_name"]
+        daily_cons = part_info["daily_consumption"]
+        daily_rev_loss = part_info["daily_revenue_impact"]
+        unit_cost = part_info["unit_cost"]
+
+        # Calculate Available Buffer Days
+        buffer_days = round(part_info["current_stock"] / daily_cons, 1) if daily_cons > 0 else 30.0
+
+        # Calculate Net Operational Downtime
+        gross_disruption = float(params.disruption_duration_days)
+
+        # If alternative supplier is available, calculate transition time
+        if params.alternative_supplier_available:
+            effective_delay = buffer_days + params.alternative_supplier_lead_time_delay_days
+            net_downtime = max(0.0, min(gross_disruption, effective_delay) - buffer_days)
+        else:
+            net_downtime = max(0.0, gross_disruption - buffer_days)
+
+        # Operational losses
+        units_lost = net_downtime * daily_cons
+        revenue_loss = net_downtime * daily_rev_loss
+
+        # Raw material cost surge effect
+        price_surge_usd = (base_cogs * 0.15) * (params.material_price_increase_pct / 100.0)
+        expedited_fees = params.expedited_shipping_cost_usd
+
+        # Alternative supplier cost premium
+        alt_premium_usd = 0.0
+        if params.alternative_supplier_available and params.alternative_supplier_cost_premium_pct > 0:
+            remaining_units_procured = (gross_disruption - net_downtime) * daily_cons
+            alt_premium_usd = remaining_units_procured * unit_cost * (params.alternative_supplier_cost_premium_pct / 100.0)
+
+        # Stressed Metrics
+        stressed_rev = max(0.0, base_rev - revenue_loss)
+
+        # Variable cost saved from unproduced units (approx 60% of daily COGS proportional to loss)
+        variable_cogs_saved = (revenue_loss / base_rev) * base_cogs * 0.65 if base_rev > 0 else 0.0
+        stressed_cogs = base_cogs - variable_cogs_saved + price_surge_usd + expedited_fees + alt_premium_usd
+        stressed_gp = stressed_rev - stressed_cogs
+
+        # Fixed operating overhead continues during downtime
+        unabsorbed_overhead = net_downtime * 250_000.0
+        stressed_ni = base_ni - (revenue_loss - variable_cogs_saved) - expedited_fees - alt_premium_usd - unabsorbed_overhead
+
+        # Working capital and cash impacts
+        cash_drain = (revenue_loss * 0.25) + expedited_fees + alt_premium_usd
+        stressed_cash = max(1_000_000.0, base_cash - cash_drain)
+        stressed_ca = base_ca - revenue_loss * 0.40 - cash_drain
+        stressed_wc = stressed_ca - base_cl
+        stressed_cr = round(stressed_ca / base_cl, 2) if base_cl > 0 else 0.0
+
+        stressed_metric_obj = SimulationMetrics(
+            production_downtime_days=net_downtime,
+            units_lost=round(units_lost, 0),
+            revenue_loss_usd=round(revenue_loss, 2),
+            cogs_impact_usd=round(price_surge_usd + expedited_fees + alt_premium_usd, 2),
+            gross_profit_usd=round(stressed_gp, 2),
+            net_income_usd=round(stressed_ni, 2),
+            working_capital_usd=round(stressed_wc, 2),
+            cash_balance_usd=round(stressed_cash, 2),
+            current_ratio=stressed_cr,
+        )
+
+        # Deltas
+        delta_rev = round(stressed_rev - base_rev, 2)
+        delta_rev_pct = round((delta_rev / base_rev) * 100.0, 2) if base_rev > 0 else 0.0
+
+        delta_ni = round(stressed_ni - base_ni, 2)
+        delta_ni_pct = round((delta_ni / abs(base_ni)) * 100.0, 2) if base_ni != 0 else 0.0
+
+        delta_wc = round(stressed_wc - base_wc, 2)
+
+        # Liquidity Impact Assessment
+        if stressed_cr < 1.0:
+            liq_assessment = (
+                f"CRITICAL: Current ratio falls to {stressed_cr} (below 1.0), triggering corporate debt covenant breach. "
+                f"Working capital drops by ${abs(delta_wc):,.0f}."
+            )
+        elif stressed_cr < 1.5:
+            liq_assessment = (
+                f"ELEVATED: Current ratio compresses from {base_cr} to {stressed_cr}. "
+                f"Working capital buffer reduced by ${abs(delta_wc):,.0f}."
+            )
+        else:
+            liq_assessment = f"MODERATE: Working capital absorbed the shock. Current ratio remains solvent at {stressed_cr}."
+
+        # Mitigation options
+        mitigation_options = [
+            f"Activate secondary supplier qualification for {part_name} immediately.",
+            f"Increase safety stock buffer from {buffer_days:.0f} days to {gross_disruption:.0f} days.",
+            "Establish standby revolving line of credit to prevent debt covenant breach during operational shocks.",
+        ]
+        if not params.alternative_supplier_available:
+            mitigation_options.append("Initiate vendor pre-qualification in alternative geographic jurisdiction.")
+
+        return ScenarioSimulationResult(
+            scenario_name=params.scenario_name,
+            scenario_type=params.scenario_type,
+            parameters=params,
+            bottleneck_part_id=part_id,
+            bottleneck_part_name=part_name,
+            available_buffer_days=buffer_days,
+            net_downtime_days=net_downtime,
+            baseline=baseline_metric_obj,
+            stressed=stressed_metric_obj,
+            delta_revenue_usd=delta_rev,
+            delta_revenue_pct=delta_rev_pct,
+            delta_net_income_usd=delta_ni,
+            delta_net_income_pct=delta_ni_pct,
+            delta_working_capital_usd=delta_wc,
+            liquidity_impact_assessment=liq_assessment,
+            mitigation_options=mitigation_options,
+        )

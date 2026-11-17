@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.app.core.config import settings
 from backend.app.core.database import init_db
 from backend.app.api.v1.health import router as health_router
+from backend.app.api.v1.analytics import router as analytics_router
 
 # Initialize database schema upon application startup
 init_db()
@@ -24,6 +25,7 @@ app.add_middleware(
 
 # Include Routers
 app.include_router(health_router, prefix=settings.API_V1_STR, tags=["Health"])
+app.include_router(analytics_router, prefix=settings.API_V1_STR, tags=["Deterministic Analytics"])
 
 
 @app.get("/")
