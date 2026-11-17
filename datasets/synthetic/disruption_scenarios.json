@@ -1,0 +1,45 @@
+{
+  "SCENARIO_TAIWAN_SEMICONDUCTOR_HALT": {
+    "name": "Pacific Silicon Foundry Facility Disruption",
+    "supplier_id": "SUP-001",
+    "disruption_days": 45,
+    "affected_part": "PART-MCU-88",
+    "available_buffer_days": 30.0,
+    "production_downtime_days": 15.0,
+    "expected_daily_revenue_loss": 1250000,
+    "total_revenue_exposure_usd": 18750000,
+    "liquidity_impact_description": "Depletes cash reserves by 42%, triggering debt covenant breach on quick ratio below 1.0.",
+    "alternative_supplier": "Kyoto Precision (partial secondary capability at 28% higher unit cost)",
+    "critic_ground_truth": {
+      "is_single_source": true,
+      "confidence_threshold": 0.95,
+      "verified_claims": [
+        "Pacific Silicon Foundry has a 45-day lead time",
+        "Safety stock is 15,000 units while current inventory is 22,500 units",
+        "Daily consumption is 750 units, leaving exactly 30 days buffer",
+        "15 days of total production downtime causes $18.75M revenue exposure"
+      ]
+    }
+  },
+  "SCENARIO_BATTERY_RECALL_SUPPLIER_SHOCK": {
+    "name": "Dongguan Lithium Cell Safety Audit Suspension",
+    "supplier_id": "SUP-005",
+    "disruption_days": 30,
+    "affected_part": "PART-BAT-50",
+    "available_buffer_days": 18.0,
+    "production_downtime_days": 12.0,
+    "expected_daily_revenue_loss": 1250000,
+    "total_revenue_exposure_usd": 15000000,
+    "liquidity_impact_description": "Immediate pressure on current ratio, drops working capital by $15M.",
+    "alternative_supplier": "None qualified without 6-week safety certification delay",
+    "critic_ground_truth": {
+      "is_single_source": true,
+      "confidence_threshold": 0.9,
+      "verified_claims": [
+        "Dongguan Lithium Cell current inventory provides 18 days of buffer",
+        "Disruption of 30 days produces a 12-day production gap",
+        "Daily revenue impact is $1.25M totaling $15.0M loss"
+      ]
+    }
+  }
+}

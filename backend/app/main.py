@@ -1,0 +1,36 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from backend.app.core.config import settings
+from backend.app.core.database import init_db
+from backend.app.api.v1.health import router as health_router
+
+# Initialize database schema upon application startup
+init_db()
+
+app = FastAPI(
+    title=settings.PROJECT_NAME,
+    version=settings.VERSION,
+    description="Multi-Agent Financial & Supply Chain Risk Intelligence Platform",
+)
+
+# CORS Configuration
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Include Routers
+app.include_router(health_router, prefix=settings.API_V1_STR, tags=["Health"])
+
+
+@app.get("/")
+def root():
+    return {
+        "message": f"Welcome to {settings.PROJECT_NAME} API",
+        "docs_url": "/docs",
+        "version": settings.VERSION,
+        "mode": "demo" if settings.NEXUS_DEMO_MODE else "production"
+    }

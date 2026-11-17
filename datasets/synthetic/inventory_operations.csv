@@ -1,0 +1,6 @@
+part_id,part_name,supplier_id,safety_stock_units,current_stock_units,daily_consumption_units,buffer_days,reorder_lead_time_days,unit_cost_usd,finished_product,daily_revenue_impact_usd
+PART-MCU-88,Edge AI Microcontroller 5nm,SUP-001,15000,22500,750,30.0,45,145.0,Apex Neural Pro X,1250000
+PART-OPT-12,Ultra-Wide Dual Aperture Lens,SUP-002,10000,18000,450,40.0,30,68.0,Apex Neural Pro X,750000
+PART-PCB-04,12-Layer HDI Substrate,SUP-003,20000,32000,1000,32.0,21,24.5,Apex SmartHub Home,450000
+PART-THM-99,Vapor Chamber Heat Sink,SUP-004,8000,9600,600,16.0,35,38.0,Apex Neural Pro X,1000000
+PART-BAT-50,Graphene Reinforced Cell 5000mAh,SUP-005,12000,14400,800,18.0,28,42.0,Apex Neural Pro X,1250000

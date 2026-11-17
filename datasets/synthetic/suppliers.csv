@@ -1,0 +1,7 @@
+supplier_id,name,tier,country,category,lead_time_days,single_source,financial_rating,reliability_score,annual_spend_usd,criticality
+SUP-001,Pacific Silicon Foundry,1,Taiwan,Microprocessors & ASICs,45,True,A-,0.94,42500000,CRITICAL
+SUP-002,Kyoto Precision Optics,1,Japan,Sensor Lenses & Glass,30,False,A+,0.98,18200000,HIGH
+SUP-003,Shenzhen High-Density PCB Ltd,2,China,Motherboards & Multilayer PCBs,21,False,BBB,0.88,15400000,MEDIUM
+SUP-004,Rheinland Advanced Polymers,2,Germany,Thermal Composites & Enclosures,35,True,BBB-,0.85,12800000,HIGH
+SUP-005,Dongguan Lithium Cell Co,1,China,Battery Packs 5000mAh,28,True,BB+,0.82,28000000,CRITICAL
+SUP-006,Nordic Clean Packaging,3,Sweden,Eco Packaging & Cartons,14,False,AA,0.99,3500000,LOW
