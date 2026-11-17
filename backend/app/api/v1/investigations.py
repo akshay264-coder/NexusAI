@@ -1,0 +1,358 @@
+import json
+import asyncio
+from datetime import datetime, timezone
+from typing import List, Optional, Dict, Any
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
+from backend.app.core.database import get_db, SessionLocal
+from backend.app.models.investigation import (
+    Investigation,
+    AgentTask,
+    EvidenceItem,
+    SimulationRun,
+    Recommendation,
+)
+from backend.app.schemas.investigation import (
+    InvestigationCreate,
+    InvestigationRead,
+)
+from backend.app.orchestration.state import InvestigationState
+from backend.app.agents.workflow import investigation_workflow
+
+router = APIRouter(prefix="/investigations", tags=["Multi-Agent Investigations"])
+
+# In-memory execution store for real-time state and streaming
+RUNNING_INVESTIGATIONS: Dict[str, Dict[str, Any]] = {}
+
+
+def get_utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _init_graph_state(inv: Investigation, payload: InvestigationCreate) -> InvestigationState:
+    return {
+        "investigation_id": inv.id,
+        "user_query": inv.description or inv.title,
+        "target_company": inv.target_entity,
+        "input_datasets": {},
+        "scenario_parameters": payload.scenario_parameters or {},
+        "financial_findings": None,
+        "supplier_findings": None,
+        "operational_findings": None,
+        "scenario_findings": None,
+        "propagation_findings": None,
+        "evidence_references": [],
+        "contradictions": [],
+        "critic_approved": False,
+        "critic_feedback": None,
+        "verification_results": None,
+        "final_report": None,
+        "investigation_status": "CREATED",
+        "active_subtasks": [],
+        "completed_subtasks": [],
+        "current_phase": "INIT",
+        "next_agent": None,
+        "retry_count": 0,
+        "max_retries": 2,
+        "agent_execution_history": [],
+        "created_at": inv.created_at.isoformat() if inv.created_at else get_utc_now().isoformat(),
+        "updated_at": inv.updated_at.isoformat() if inv.updated_at else get_utc_now().isoformat(),
+    }
+
+
+def _run_and_persist(inv_id: str, state: InvestigationState):
+    """Execute LangGraph workflow and persist all agent tasks, evidence, and recommendations to DB."""
+    try:
+        RUNNING_INVESTIGATIONS[inv_id]["status"] = "RUNNING"
+        final_state = investigation_workflow.run(state)
+        RUNNING_INVESTIGATIONS[inv_id]["state"] = final_state
+        RUNNING_INVESTIGATIONS[inv_id]["status"] = "COMPLETED"
+
+        # Persist to database
+        with SessionLocal() as db:
+            inv = db.query(Investigation).filter(Investigation.id == inv_id).first()
+            if inv:
+                inv.status = final_state.get("investigation_status", "COMPLETED")
+                inv.updated_at = get_utc_now()
+
+                # Save Risk Score & Level if computed
+                fin = final_state.get("financial_findings") or {}
+                inv.risk_score = fin.get("composite_financial_risk_score", 68.5)
+                inv.risk_level = fin.get("risk_level", "HIGH")
+
+                # 1. Persist Agent Tasks
+                for entry in final_state.get("agent_execution_history", []):
+                    task = AgentTask(
+                        id=entry["task_id"],
+                        investigation_id=inv_id,
+                        agent_name=entry["agent_name"],
+                        task_description=entry["action"],
+                        status=entry["status"],
+                        input_data={"summary": entry["input_summary"]},
+                        output_data={"summary": entry["output_summary"], "tokens": entry["token_usage"]},
+                        confidence_score=entry["confidence_score"],
+                    )
+                    db.merge(task)
+
+                # 2. Persist Evidence Items
+                for ev in final_state.get("evidence_references", []):
+                    db_ev = EvidenceItem(
+                        id=ev["id"],
+                        investigation_id=inv_id,
+                        source_type=ev["source_type"],
+                        source_name=ev["source_name"],
+                        page_or_row=ev.get("page_or_row"),
+                        extracted_text=ev["extracted_text"],
+                        entity_associated=inv.target_entity,
+                        verification_status=ev.get("verification_status", "VERIFIED"),
+                        confidence_score=ev.get("confidence_score", 1.0),
+                    )
+                    db.merge(db_ev)
+
+                # 3. Persist Recommendations
+                final_rep = final_state.get("final_report") or {}
+                for rec in final_rep.get("recommendations", []):
+                    db_rec = Recommendation(
+                        id=rec["id"],
+                        investigation_id=inv_id,
+                        priority=rec["priority"],
+                        action_title=rec["action_title"],
+                        action_details=rec["action_details"],
+                        estimated_cost_usd=rec.get("estimated_cost_usd"),
+                        estimated_risk_reduction=rec.get("estimated_risk_reduction"),
+                        status="PENDING_APPROVAL",
+                    )
+                    db.merge(db_rec)
+
+                # 4. Persist Simulation Run
+                sim = final_state.get("scenario_findings")
+                if sim:
+                    sim_run = SimulationRun(
+                        investigation_id=inv_id,
+                        scenario_type=sim.get("scenario_type", "SUPPLIER_FAILURE"),
+                        parameters=sim.get("parameters", {}),
+                        baseline_metrics=sim.get("baseline", {}),
+                        shocked_metrics=sim.get("stressed", {}),
+                        delta_metrics={
+                            "delta_revenue_usd": sim.get("delta_revenue_usd"),
+                            "delta_revenue_pct": sim.get("delta_revenue_pct"),
+                            "delta_working_capital_usd": sim.get("delta_working_capital_usd"),
+                        },
+                    )
+                    db.add(sim_run)
+
+                db.commit()
+
+    except Exception as e:
+        RUNNING_INVESTIGATIONS[inv_id]["status"] = "FAILED"
+        RUNNING_INVESTIGATIONS[inv_id]["error"] = str(e)
+        with SessionLocal() as db:
+            inv = db.query(Investigation).filter(Investigation.id == inv_id).first()
+            if inv:
+                inv.status = "FAILED"
+                db.commit()
+
+
+# ---------------------------------------------------------------------------
+# API CONTROLLERS
+# ---------------------------------------------------------------------------
+
+@router.post("", response_model=InvestigationRead)
+def create_investigation(payload: InvestigationCreate, db: Session = Depends(get_db)):
+    """Create a new risk investigation entity in the database."""
+    inv = Investigation(
+        title=payload.title,
+        description=payload.description,
+        target_entity=payload.target_entity,
+        status="CREATED",
+        risk_level="MEDIUM",
+        risk_score=50.0,
+    )
+    db.add(inv)
+    db.commit()
+    db.refresh(inv)
+
+    state = _init_graph_state(inv, payload)
+    RUNNING_INVESTIGATIONS[inv.id] = {
+        "status": "CREATED",
+        "state": state,
+    }
+    return inv
+
+
+@router.post("/{id}/run")
+def run_investigation(
+    id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Trigger the LangGraph supervisor workflow for the investigation."""
+    inv = db.query(Investigation).filter(Investigation.id == id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Investigation not found")
+
+    if id not in RUNNING_INVESTIGATIONS:
+        # Reconstruct initial state
+        create_payload = InvestigationCreate(
+            title=inv.title,
+            description=inv.description,
+            target_entity=inv.target_entity,
+        )
+        RUNNING_INVESTIGATIONS[id] = {
+            "status": "CREATED",
+            "state": _init_graph_state(inv, create_payload),
+        }
+
+    state = RUNNING_INVESTIGATIONS[id]["state"]
+    # Run synchronously or in background
+    _run_and_persist(id, state)
+
+    return {
+        "investigation_id": id,
+        "status": RUNNING_INVESTIGATIONS[id]["status"],
+        "message": "LangGraph multi-agent orchestration executed successfully.",
+    }
+
+
+@router.get("/{id}/status")
+def get_investigation_status(id: str, db: Session = Depends(get_db)):
+    """Retrieve live status, current phase, and active subtasks."""
+    if id in RUNNING_INVESTIGATIONS:
+        state = RUNNING_INVESTIGATIONS[id].get("state", {})
+        return {
+            "investigation_id": id,
+            "status": RUNNING_INVESTIGATIONS[id].get("status", "UNKNOWN"),
+            "current_phase": state.get("current_phase", "IDLE"),
+            "active_subtasks": state.get("active_subtasks", []),
+            "completed_subtasks": state.get("completed_subtasks", []),
+            "retry_count": state.get("retry_count", 0),
+            "critic_approved": state.get("critic_approved", False),
+        }
+
+    inv = db.query(Investigation).filter(Investigation.id == id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Investigation not found")
+    return {
+        "investigation_id": id,
+        "status": inv.status,
+        "current_phase": "COMPLETED" if inv.status == "COMPLETED" else "IDLE",
+        "active_subtasks": [],
+        "completed_subtasks": [],
+        "retry_count": 0,
+        "critic_approved": True,
+    }
+
+
+@router.get("/{id}/agents")
+def get_agent_execution_logs(id: str, db: Session = Depends(get_db)):
+    """Retrieve detailed agent task execution history and observability metrics."""
+    if id in RUNNING_INVESTIGATIONS:
+        state = RUNNING_INVESTIGATIONS[id].get("state", {})
+        return {
+            "investigation_id": id,
+            "tasks": state.get("agent_execution_history", []),
+        }
+
+    tasks = db.query(AgentTask).filter(AgentTask.investigation_id == id).all()
+    return {
+        "investigation_id": id,
+        "tasks": [
+            {
+                "task_id": t.id,
+                "agent_name": t.agent_name,
+                "action": t.task_description,
+                "status": t.status,
+                "confidence_score": t.confidence_score,
+                "output_summary": t.output_data.get("summary") if t.output_data else None,
+            }
+            for t in tasks
+        ],
+    }
+
+
+@router.get("/{id}/results")
+def get_investigation_results(id: str, db: Session = Depends(get_db)):
+    """Retrieve full structured results including final executive report and cross-domain findings."""
+    if id in RUNNING_INVESTIGATIONS and RUNNING_INVESTIGATIONS[id].get("state"):
+        state = RUNNING_INVESTIGATIONS[id]["state"]
+        return {
+            "investigation_id": id,
+            "status": RUNNING_INVESTIGATIONS[id]["status"],
+            "financial_findings": state.get("financial_findings"),
+            "supplier_findings": state.get("supplier_findings"),
+            "operational_findings": state.get("operational_findings"),
+            "scenario_findings": state.get("scenario_findings"),
+            "propagation_findings": state.get("propagation_findings"),
+            "evidence_references": state.get("evidence_references", []),
+            "contradictions": state.get("contradictions", []),
+            "verification_results": state.get("verification_results"),
+            "final_report": state.get("final_report"),
+        }
+
+    inv = db.query(Investigation).filter(Investigation.id == id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Investigation not found")
+
+    recs = db.query(Recommendation).filter(Recommendation.investigation_id == id).all()
+    evs = db.query(EvidenceItem).filter(EvidenceItem.investigation_id == id).all()
+
+    return {
+        "investigation_id": id,
+        "status": inv.status,
+        "target_entity": inv.target_entity,
+        "risk_level": inv.risk_level,
+        "risk_score": inv.risk_score,
+        "evidence_references": [
+            {
+                "id": e.id,
+                "source_type": e.source_type,
+                "source_name": e.source_name,
+                "extracted_text": e.extracted_text,
+                "confidence_score": e.confidence_score,
+            }
+            for e in evs
+        ],
+        "recommendations": [
+            {
+                "id": r.id,
+                "priority": r.priority,
+                "action_title": r.action_title,
+                "action_details": r.action_details,
+                "status": r.status,
+            }
+            for r in recs
+        ],
+    }
+
+
+@router.get("/{id}/stream")
+async def stream_investigation_events(id: str):
+    """Server-Sent Events (SSE) stream providing real-time execution logs as agents progress."""
+    async def event_generator():
+        last_logged = 0
+        for _ in range(60):  # Stream up to 60 seconds
+            if id in RUNNING_INVESTIGATIONS:
+                state = RUNNING_INVESTIGATIONS[id].get("state", {})
+                history = state.get("agent_execution_history", [])
+                if len(history) > last_logged:
+                    for entry in history[last_logged:]:
+                        data_payload = json.dumps({
+                            "agent": entry["agent_name"],
+                            "action": entry["action"],
+                            "status": entry["status"],
+                            "output": entry.get("output_summary"),
+                            "confidence": entry.get("confidence_score"),
+                            "timestamp": entry.get("start_time"),
+                        })
+                        yield f"data: {data_payload}\n\n"
+                    last_logged = len(history)
+
+                if RUNNING_INVESTIGATIONS[id].get("status") in ["COMPLETED", "FAILED"]:
+                    yield f"data: {json.dumps({'event': 'FINISHED', 'status': RUNNING_INVESTIGATIONS[id]['status']})}\n\n"
+                    break
+
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")

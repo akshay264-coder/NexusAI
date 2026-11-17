@@ -1,12 +1,12 @@
 from typing import List, Optional, Dict, Any
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class InvestigationCreate(BaseModel):
-    title: str = Field(..., example="Q3 Supply Chain & Liquidity Exposure Review")
-    description: Optional[str] = Field(None, example="Assessing impact of Taiwan Semiconductor disruption on consumer electronics margin.")
-    target_entity: str = Field(..., example="Apex Global Technologies")
+    title: str = Field(..., json_schema_extra={"example": "Q3 Supply Chain & Liquidity Exposure Review"})
+    description: Optional[str] = Field(None, json_schema_extra={"example": "Assessing impact of Taiwan Semiconductor disruption on consumer electronics margin."})
+    target_entity: str = Field(..., json_schema_extra={"example": "Apex Global Technologies"})
     selected_suppliers: Optional[List[str]] = Field(default_factory=list)
     scenario_parameters: Optional[Dict[str, Any]] = Field(default_factory=dict)
 
@@ -21,8 +21,7 @@ class AgentTaskRead(BaseModel):
     completed_at: Optional[datetime]
     output_data: Optional[Dict[str, Any]]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class EvidenceItemRead(BaseModel):
@@ -35,8 +34,7 @@ class EvidenceItemRead(BaseModel):
     verification_status: str
     confidence_score: float
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RecommendationRead(BaseModel):
@@ -49,8 +47,7 @@ class RecommendationRead(BaseModel):
     status: str
     decision_notes: Optional[str]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class InvestigationRead(BaseModel):
@@ -67,5 +64,4 @@ class InvestigationRead(BaseModel):
     evidence_items: List[EvidenceItemRead] = []
     recommendations: List[RecommendationRead] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

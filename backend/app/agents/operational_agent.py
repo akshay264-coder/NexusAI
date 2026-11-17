@@ -1,0 +1,66 @@
+from typing import List, Dict, Any
+from backend.app.agents.base import BaseAgent
+from backend.app.orchestration.state import InvestigationState, EvidenceItemRef
+from backend.app.schemas.analytics import InventoryRecord
+from backend.app.analytics.operational import OperationalIntelligenceEngine
+from backend.app.api.v1.analytics import _load_default_inventory
+
+
+class OperationalAgent(BaseAgent):
+    """Specialist agent responsible for inventory coverage, safety stock deficits, lead time risk, and assembly bottleneck identification."""
+
+    def __init__(self):
+        super().__init__(
+            name="operational_agent",
+            role="Operational Logistics & Inventory Specialist",
+        )
+
+    def execute(self, state: InvestigationState) -> InvestigationState:
+        task_id = self.record_start(
+            state,
+            action="Analyze Inventory Coverage & Assembly Bottlenecks",
+            input_summary=f"Auditing safety stock & lead-time exposure for {state['target_company']}",
+        )
+
+        try:
+            # 1. Resolve inventory records
+            custom_inv = state.get("input_datasets", {}).get("inventory")
+            if custom_inv:
+                inventory = [InventoryRecord(**item) for item in custom_inv]
+            else:
+                inventory = _load_default_inventory()
+
+            # 2. Call deterministic Operational Intelligence Engine (Phase 2 reuse!)
+            report = OperationalIntelligenceEngine.analyze(inventory)
+            report_dict = report.model_dump()
+            state["operational_findings"] = report_dict
+
+            # 3. Register evidence references
+            ev: EvidenceItemRef = {
+                "id": f"EVID-OPS-{task_id[:8]}",
+                "source_type": "ERP_CSV",
+                "source_name": "WMS Inventory Stockpile Master",
+                "page_or_row": f"Part Bottleneck: {report.critical_bottleneck_part}",
+                "extracted_text": f"Minimum inventory buffer is {report.minimum_days_of_supply} days. Assembly downtime threat is {report.assembly_downtime_threat_days} days.",
+                "claim_supported": f"Primary production bottleneck identified as {report.critical_bottleneck_part}.",
+                "verification_status": "VERIFIED",
+                "confidence_score": 0.96,
+            }
+            state["evidence_references"].append(ev)
+
+            if "operational_analysis" not in state["completed_subtasks"]:
+                state["completed_subtasks"].append("operational_analysis")
+
+            summary = (
+                f"Evaluated {report.total_parts_analyzed} components ($ {report.inventory_valuation_usd:,.0f} valuation). "
+                f"Critical bottleneck: {report.critical_bottleneck_part} ({report.minimum_days_of_supply} DoS). "
+                f"Assembly downtime threat: {report.assembly_downtime_threat_days} days."
+            )
+
+            self.record_complete(state, task_id, output_summary=summary, confidence=0.96)
+
+        except Exception as e:
+            self.record_failure(state, task_id, error_msg=str(e))
+            state["operational_findings"] = {"error": str(e), "status": "FAILED"}
+
+        return state

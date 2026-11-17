@@ -34,6 +34,47 @@ export async function fetchInvestigations(): Promise<Investigation[]> {
   }
 }
 
+export async function createInvestigation(payload: {
+  title: string;
+  description?: string;
+  target_entity: string;
+  scenario_parameters?: Record<string, any>;
+}): Promise<any> {
+  const res = await fetch(`${API_BASE}/investigations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error('Failed to create investigation');
+  return res.json();
+}
+
+export async function runInvestigation(id: string): Promise<any> {
+  const res = await fetch(`${API_BASE}/investigations/${id}/run`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error('Failed to run investigation');
+  return res.json();
+}
+
+export async function fetchInvestigationStatus(id: string): Promise<any> {
+  const res = await fetch(`${API_BASE}/investigations/${id}/status`);
+  if (!res.ok) throw new Error('Failed to fetch status');
+  return res.json();
+}
+
+export async function fetchInvestigationAgents(id: string): Promise<any> {
+  const res = await fetch(`${API_BASE}/investigations/${id}/agents`);
+  if (!res.ok) throw new Error('Failed to fetch agent execution history');
+  return res.json();
+}
+
+export async function fetchInvestigationResults(id: string): Promise<any> {
+  const res = await fetch(`${API_BASE}/investigations/${id}/results`);
+  if (!res.ok) throw new Error('Failed to fetch investigation results');
+  return res.json();
+}
+
 export async function fetchFinancialAnalysis(statement?: any): Promise<any> {
   const res = await fetch(`${API_BASE}/analytics/financial`, {
     method: 'POST',
