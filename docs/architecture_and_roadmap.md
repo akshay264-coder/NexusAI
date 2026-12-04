@@ -284,7 +284,7 @@ flowchart TD
   - Vector storage & retrieval pipeline with source tracking.
 - [x] **Milestone 5: Knowledge Graph & Cross-Domain Engine (Phase 5)**
   - Typed node/edge schemas, entity resolution, dynamic NetworkX graph with JSON persistence, provenance tracking, multi-hop traversal, scenario comparison, and Graph/Scenario APIs.
-- [ ] **Milestone 6: Frontend Development & Integration (Phase 6)**
+- [x] **Milestone 6: Frontend Development & Integration (Phase 6)**
   - 10 complete enterprise screens matching dark navy/charcoal design system.
   - Interactive charts, React Flow graphs, real-time agent status streaming.
 - [ ] **Milestone 7: Evaluation Framework & Benchmarks (Phase 7)**

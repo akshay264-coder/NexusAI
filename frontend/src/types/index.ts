@@ -1,4 +1,20 @@
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type NavTab =
+  | 'overview'
+  | 'investigations'
+  | 'financial'
+  | 'suppliers'
+  | 'operations'
+  | 'graph'
+  | 'scenarios'
+  | 'reports'
+  | 'data-sources'
+  | 'settings';
+
+export interface HealthServiceStatus {
+  status: string;
+  details?: string;
+}
 
 export interface HealthStatus {
   status: string;
@@ -7,14 +23,74 @@ export interface HealthStatus {
   demo_mode: boolean;
   environment: string;
   services: {
-    database: { status: string; details?: string };
-    knowledge_graph: { status: string; details?: string };
-    llm_engine: { status: string; details?: string };
-    vector_store: { status: string; details?: string };
+    database: HealthServiceStatus;
+    knowledge_graph: HealthServiceStatus;
+    llm_engine: HealthServiceStatus;
+    vector_store?: HealthServiceStatus;
   };
 }
 
-export interface SupplierItem {
+export interface MetricResult {
+  value: number | null;
+  is_available: boolean;
+  unit: string;
+  formula: string;
+  explanation: string;
+  risk_signal?: string | null;
+}
+
+export interface AltmanZScoreOutput {
+  z_score: number | null;
+  is_available: boolean;
+  model_type: string;
+  zone: string;
+  x1_working_capital_to_assets?: number | null;
+  x2_retained_earnings_to_assets?: number | null;
+  x3_ebit_to_assets?: number | null;
+  x4_equity_to_liabilities?: number | null;
+  x5_sales_to_assets?: number | null;
+  formula: string;
+  interpretation: string;
+  limitations: string[];
+}
+
+export interface FinancialAnalysisReport {
+  entity_name: string;
+  period: string;
+  liquidity: {
+    working_capital: MetricResult;
+    current_ratio: MetricResult;
+    quick_ratio: MetricResult;
+    cash_ratio: MetricResult;
+    liquidity_health_summary: string;
+  };
+  profitability: {
+    gross_profit_margin: MetricResult;
+    operating_profit_margin: MetricResult;
+    net_profit_margin: MetricResult;
+    return_on_assets: MetricResult;
+    return_on_equity: MetricResult;
+    profitability_health_summary: string;
+  };
+  efficiency: {
+    days_sales_outstanding: MetricResult;
+    days_inventory_outstanding: MetricResult;
+    days_payable_outstanding: MetricResult;
+    cash_conversion_cycle: MetricResult;
+    efficiency_summary: string;
+  };
+  solvency: {
+    debt_to_equity: MetricResult;
+    debt_to_assets: MetricResult;
+    solvency_summary: string;
+  };
+  altman_z_score: AltmanZScoreOutput;
+  composite_financial_risk_score: number;
+  risk_level: RiskLevel;
+  key_vulnerabilities: string[];
+}
+
+export interface SupplierRecord {
   supplier_id: string;
   name: string;
   tier: number;
@@ -28,77 +104,427 @@ export interface SupplierItem {
   criticality: RiskLevel;
 }
 
-export interface FinancialMetric {
-  period: string;
-  revenue: number;
-  gross_profit: number;
-  operating_income: number;
-  net_income: number;
-  cash_and_equivalents: number;
-  current_assets: number;
-  current_liabilities: number;
-  total_debt: number;
-  operating_cash_flow: number;
+export interface SupplierRiskItem {
+  supplier_id: string;
+  name: string;
+  spend_share_pct: number;
+  hhi_contribution: number;
+  criticality_score: number;
+  criticality_tier: RiskLevel;
+  single_source: boolean;
+  country: string;
+  lead_time_days: number;
+  risk_factors: string[];
 }
 
-export interface InventoryItem {
+export interface GeographicConcentration {
+  country: string;
+  supplier_count: number;
+  total_spend_usd: number;
+  spend_share_pct: number;
+  risk_level: string;
+}
+
+export interface SupplierRiskReport {
+  total_suppliers: number;
+  total_annual_spend_usd: number;
+  herfindahl_hirschman_index: number;
+  hhi_market_concentration: string;
+  single_source_count: number;
+  single_source_spend_usd: number;
+  single_source_spend_pct: number;
+  geographic_distribution: GeographicConcentration[];
+  supplier_rankings: SupplierRiskItem[];
+  top_critical_suppliers: string[];
+  risk_summary: string;
+}
+
+export interface InventoryRecord {
   part_id: string;
   part_name: string;
   supplier_id: string;
   safety_stock_units: number;
   current_stock_units: number;
   daily_consumption_units: number;
-  buffer_days: number;
   reorder_lead_time_days: number;
   unit_cost_usd: number;
   finished_product: string;
   daily_revenue_impact_usd: number;
 }
 
-export interface AgentTask {
+export interface PartOperationalRisk {
+  part_id: string;
+  part_name: string;
+  supplier_id: string;
+  finished_product: string;
+  days_of_supply: number;
+  safety_stock_deficit_units: number;
+  reorder_point_units: number;
+  lead_time_exposure_days: number;
+  stockout_probability_30d: number;
+  is_bottleneck: boolean;
+  daily_revenue_exposure_usd: number;
+  status: string;
+}
+
+export interface OperationalAnalysisReport {
+  total_parts_analyzed: number;
+  critical_bottleneck_part: string | null;
+  minimum_days_of_supply: number;
+  total_safety_stock_units: number;
+  inventory_valuation_usd: number;
+  parts_at_stockout_risk: PartOperationalRisk[];
+  assembly_downtime_threat_days: number;
+  operational_health_summary: string;
+}
+
+export interface ScenarioParameters {
+  scenario_name: string;
+  scenario_type: string;
+  affected_supplier_id?: string | null;
+  disruption_duration_days: number;
+  material_price_increase_pct: number;
+  expedited_shipping_cost_usd: number;
+  demand_fluctuation_pct: number;
+  alternative_supplier_available: boolean;
+  alternative_supplier_cost_premium_pct: number;
+  alternative_supplier_lead_time_delay_days: number;
+}
+
+export interface SimulationMetrics {
+  production_downtime_days: number;
+  units_lost: number;
+  revenue_loss_usd: number;
+  cogs_impact_usd: number;
+  gross_profit_usd: number;
+  net_income_usd: number;
+  working_capital_usd: number;
+  cash_balance_usd: number;
+  current_ratio: number;
+}
+
+export interface ScenarioSimulationResult {
+  scenario_name: string;
+  scenario_type: string;
+  parameters: ScenarioParameters;
+  bottleneck_part_id: string;
+  bottleneck_part_name: string;
+  available_buffer_days: number;
+  net_downtime_days: number;
+  baseline: SimulationMetrics;
+  stressed: SimulationMetrics;
+  delta_revenue_usd: number;
+  delta_revenue_pct: number;
+  delta_net_income_usd: number;
+  delta_net_income_pct: number;
+  delta_working_capital_usd: number;
+  liquidity_impact_assessment: string;
+  mitigation_options: string[];
+}
+
+export interface ScenarioComparisonResult {
+  total_scenarios: number;
+  scenarios: ScenarioSimulationResult[];
+  most_severe_scenario: string;
+  most_resilient_scenario: string;
+  comparison_summary: string;
+  assumptions: string[];
+  missing_data: string[];
+}
+
+export interface PropagationHop {
+  hop_order: number;
+  domain: string;
+  entity_id: string;
+  entity_name: string;
+  metric_impact: string;
+  quantitative_delta: string;
+  confidence: number;
+  explanation: string;
+  provenance_type?: ProvenanceType;
+  evidence_ids?: string[];
+}
+
+export interface CrossDomainPropagationResult {
+  origin_supplier_id: string;
+  origin_supplier_name: string;
+  found: boolean;
+  trigger_event: string;
+  propagation_chain: PropagationHop[];
+  total_financial_exposure_usd: number;
+  impacted_products: string[];
+  impacted_components: string[];
+  root_cause_summary: string;
+  assumptions: string[];
+  missing_inputs: string[];
+}
+
+export type ProvenanceType = 'SOURCE_SUPPORTED' | 'CALCULATED' | 'INFERRED' | 'ASSUMED';
+
+export interface EdgeProvenance {
+  provenance_type: ProvenanceType;
+  evidence_id?: string | null;
+  source_doc_id?: string | null;
+  rag_chunk_id?: string | null;
+  connector_source?: string | null;
+  dataset_name?: string | null;
+  record_id?: string | null;
+  supporting_text?: string | null;
+  extraction_method: string;
+  observation_mode: string;
+  timestamp: string;
+}
+
+export interface GraphNode {
   id: string;
-  agent_name: string;
-  task_description: string;
-  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'REJECTED';
-  confidence_score?: number;
-  started_at?: string;
-  completed_at?: string;
-  output_data?: Record<string, any>;
+  canonical_id: string;
+  node_type: string;
+  name: string;
+  aliases: string[];
+  attributes: Record<string, unknown>;
+  source_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GraphEdge {
+  id: string;
+  source_id: string;
+  target_id: string;
+  relationship_type: string;
+  attributes: Record<string, unknown>;
+  evidence_ids: string[];
+  provenance: EdgeProvenance;
+  confidence_score: number;
+  created_at: string;
+}
+
+export interface GraphStatistics {
+  total_nodes: number;
+  total_edges: number;
+  node_counts_by_type: Record<string, number>;
+  edge_counts_by_type: Record<string, number>;
+  provenance_counts: Record<string, number>;
+  connected_components: number;
+  density: number;
+}
+
+export interface GraphTopology {
+  schema_version: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  statistics: GraphStatistics;
+  persisted_at?: string | null;
+}
+
+export interface GraphNodeDetail {
+  node: GraphNode;
+  incoming_edges: GraphEdge[];
+  outgoing_edges: GraphEdge[];
+  neighbors: GraphNode[];
+}
+
+export interface TraversalPath {
+  ordered_nodes: GraphNode[];
+  ordered_edges: GraphEdge[];
+  hop_count: number;
+  provenance_statuses: ProvenanceType[];
+  evidence_ids: string[];
+  min_confidence: number;
+}
+
+export interface TraversalResult {
+  start_entity_id: string;
+  resolved_canonical_id?: string | null;
+  found: boolean;
+  direction: string;
+  max_depth: number;
+  total_paths: number;
+  paths: TraversalPath[];
+  reachable_nodes: GraphNode[];
+  message: string;
+}
+
+export interface EntityResolutionResult {
+  query: string;
+  resolved: boolean;
+  resolution_status: string;
+  canonical_id?: string | null;
+  canonical_name?: string | null;
+  node_type?: string | null;
+  match_score: number;
+  match_method: string;
+  reason: string;
+  candidates: Array<{
+    canonical_id: string;
+    name: string;
+    node_type: string;
+    score: number;
+    match_method: string;
+  }>;
 }
 
 export interface EvidenceItem {
   id: string;
   source_type: string;
   source_name: string;
-  page_or_row?: string;
+  page_or_row?: string | null;
   extracted_text: string;
-  entity_associated?: string;
-  verification_status: 'VERIFIED' | 'CONTESTED' | 'REJECTED';
+  claim_supported?: string;
+  entity_associated?: string | null;
+  verification_status?: string;
   confidence_score: number;
 }
 
-export interface Recommendation {
-  id: string;
-  priority: 'HIGH' | 'MEDIUM' | 'LOW';
-  action_title: string;
-  action_details: string;
-  estimated_cost_usd?: number;
-  estimated_risk_reduction?: number;
-  status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
-  decision_notes?: string;
+export interface SseAgentEvent {
+  agent?: string;
+  action?: string;
+  status?: string;
+  output?: string | null;
+  confidence?: number;
+  timestamp?: string;
+  event?: string;
 }
 
 export interface Investigation {
   id: string;
   title: string;
-  description?: string;
+  description?: string | null;
   target_entity: string;
   status: 'CREATED' | 'RUNNING' | 'COMPLETED' | 'FAILED';
-  risk_level?: RiskLevel;
-  risk_score?: number;
+  risk_level?: RiskLevel | null;
+  risk_score?: number | null;
   created_at: string;
   updated_at: string;
-  tasks: AgentTask[];
-  evidence_items: EvidenceItem[];
-  recommendations: Recommendation[];
+}
+
+export interface InvestigationResults {
+  investigation_id: string;
+  status: string;
+  target_entity?: string;
+  risk_level?: RiskLevel | null;
+  risk_score?: number | null;
+  financial_findings?: FinancialAnalysisReport | null;
+  supplier_findings?: SupplierRiskReport | null;
+  operational_findings?: OperationalAnalysisReport | null;
+  scenario_findings?: ScenarioSimulationResult | null;
+  propagation_findings?: CrossDomainPropagationResult | null;
+  evidence_references: EvidenceItem[];
+  contradictions?: Array<{
+    field: string;
+    agent_a: string;
+    claim_a: string;
+    agent_b: string;
+    claim_b: string;
+    severity: string;
+    resolution_note?: string;
+  }>;
+  verification_results?: {
+    status: string;
+    checks_passed?: string;
+    evidence_count?: number;
+    warnings?: number;
+    reason?: string;
+  } | null;
+  final_report?: {
+    report_id: string;
+    investigation_id: string;
+    target_company: string;
+    generated_at: string;
+    executive_summary: string;
+    verification_status: string;
+    critic_notes: string;
+    financial_summary: Record<string, unknown>;
+    supply_chain_summary: Record<string, unknown>;
+    operational_summary: Record<string, unknown>;
+    scenario_summary: Record<string, unknown>;
+    propagation_chain: PropagationHop[];
+    knowledge_graph_summary?: Record<string, unknown>;
+    epistemic_breakdown?: {
+      calculated_metrics: string[];
+      assumptions: string[];
+      missing_inputs: string[];
+      inferences: string[];
+    };
+    recommendations: Array<{
+      id: string;
+      priority: string;
+      action_title: string;
+      action_details: string;
+      estimated_cost_usd?: number;
+      estimated_risk_reduction?: number;
+      status: string;
+      recommended_by?: string;
+    }>;
+    evidence_citations: Array<{
+      source: string;
+      page_or_row?: string;
+      claim: string;
+      confidence: number;
+    }>;
+  } | null;
+  recommendations?: Array<{
+    id: string;
+    priority: string;
+    action_title: string;
+    action_details: string;
+    status: string;
+  }>;
+}
+
+export interface DocumentMetadata {
+  doc_id: string;
+  filename: string;
+  file_type: string;
+  file_size_bytes: number;
+  content_hash: string;
+  total_chunks: number;
+  total_pages_or_rows?: number | null;
+  status: string;
+  entity_association?: string | null;
+  document_class: string;
+  created_at: string;
+  error_message?: string | null;
+}
+
+export interface DocumentUploadResponse {
+  doc_id: string;
+  filename: string;
+  file_type: string;
+  content_hash: string;
+  total_chunks: number;
+  status: string;
+  sample_chunk?: string | null;
+}
+
+export interface EvidenceSearchResult {
+  evidence_id: string;
+  doc_id: string;
+  doc_name: string;
+  page_or_row: string;
+  text: string;
+  score: number;
+  source_type: string;
+  entity_associated?: string | null;
+  retrieval_type: string;
+  confidence_tier: string;
+}
+
+export interface ConnectorStatus {
+  source_name: string;
+  endpoint_url: string;
+  is_available: boolean;
+  is_demo_fallback: boolean;
+  last_synced_at?: string | null;
+  records_synced: number;
+  status_message: string;
+}
+
+export interface ConnectorSyncResponse {
+  source: string;
+  endpoint: string;
+  records_ingested: number;
+  synced_at: string;
+  is_demo_fallback: boolean;
+  records: Array<Record<string, unknown>>;
 }

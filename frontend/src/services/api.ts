@@ -1,132 +1,192 @@
-import { HealthStatus, Investigation } from '../types';
+import {
+  ConnectorStatus,
+  ConnectorSyncResponse,
+  CrossDomainPropagationResult,
+  DocumentMetadata,
+  DocumentUploadResponse,
+  EntityResolutionResult,
+  EvidenceSearchResult,
+  FinancialAnalysisReport,
+  GraphNodeDetail,
+  GraphStatistics,
+  GraphTopology,
+  HealthStatus,
+  InventoryRecord,
+  Investigation,
+  InvestigationResults,
+  OperationalAnalysisReport,
+  ScenarioComparisonResult,
+  ScenarioParameters,
+  ScenarioSimulationResult,
+  SupplierRecord,
+  SupplierRiskReport,
+  TraversalResult,
+} from '../types';
 
-const API_BASE = '/api/v1';
+export const API_BASE = '/api/v1';
 
-export async function fetchHealth(): Promise<HealthStatus> {
-  try {
-    const res = await fetch(`${API_BASE}/health`);
-    if (!res.ok) throw new Error('Health probe failed');
-    return await res.json();
-  } catch (err) {
-    return {
-      status: 'demo',
-      project: 'NexusAI (Client Standalone Mode)',
-      version: '1.0.0',
-      demo_mode: true,
-      environment: 'development',
-      services: {
-        database: { status: 'healthy', details: 'SQLite Local Engine' },
-        knowledge_graph: { status: 'healthy', details: 'In-Memory NetworkX Topology' },
-        llm_engine: { status: 'healthy', details: 'Deterministic Grounded Inference' },
-        vector_store: { status: 'healthy', details: 'Local Hybrid Retrieval' },
-      },
-    };
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
   }
 }
 
-export async function fetchInvestigations(): Promise<Investigation[]> {
-  try {
-    const res = await fetch(`${API_BASE}/investigations`);
-    if (!res.ok) throw new Error('Failed to fetch investigations');
-    return await res.json();
-  } catch {
-    return [];
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, init);
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const errBody = await res.json();
+      if (errBody?.detail) {
+        detail = typeof errBody.detail === 'string' ? errBody.detail : JSON.stringify(errBody.detail);
+      }
+    } catch {
+      // keep default detail
+    }
+    throw new ApiError(res.status, detail);
   }
+  return res.json() as Promise<T>;
 }
 
-export async function createInvestigation(payload: {
-  title: string;
-  description?: string;
-  target_entity: string;
-  scenario_parameters?: Record<string, any>;
-}): Promise<any> {
-  const res = await fetch(`${API_BASE}/investigations`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) throw new Error('Failed to create investigation');
-  return res.json();
-}
+export const api = {
+  fetchHealth: (): Promise<HealthStatus> => request<HealthStatus>('/health'),
 
-export async function runInvestigation(id: string): Promise<any> {
-  const res = await fetch(`${API_BASE}/investigations/${id}/run`, {
-    method: 'POST',
-  });
-  if (!res.ok) throw new Error('Failed to run investigation');
-  return res.json();
-}
+  fetchFinancialAnalysis: (statement?: Record<string, unknown>): Promise<FinancialAnalysisReport> =>
+    request<FinancialAnalysisReport>('/analytics/financial', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: statement ? JSON.stringify(statement) : undefined,
+    }),
 
-export async function fetchInvestigationStatus(id: string): Promise<any> {
-  const res = await fetch(`${API_BASE}/investigations/${id}/status`);
-  if (!res.ok) throw new Error('Failed to fetch status');
-  return res.json();
-}
+  fetchSupplierRisk: (suppliers?: SupplierRecord[]): Promise<SupplierRiskReport> =>
+    request<SupplierRiskReport>('/analytics/suppliers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: suppliers ? JSON.stringify(suppliers) : undefined,
+    }),
 
-export async function fetchInvestigationAgents(id: string): Promise<any> {
-  const res = await fetch(`${API_BASE}/investigations/${id}/agents`);
-  if (!res.ok) throw new Error('Failed to fetch agent execution history');
-  return res.json();
-}
+  fetchOperationalReport: (inventory?: InventoryRecord[]): Promise<OperationalAnalysisReport> =>
+    request<OperationalAnalysisReport>('/analytics/operational', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: inventory ? JSON.stringify(inventory) : undefined,
+    }),
 
-export async function fetchInvestigationResults(id: string): Promise<any> {
-  const res = await fetch(`${API_BASE}/investigations/${id}/results`);
-  if (!res.ok) throw new Error('Failed to fetch investigation results');
-  return res.json();
-}
+  fetchDefaultDatasets: (): Promise<{
+    financial_sample: Record<string, unknown>;
+    suppliers: SupplierRecord[];
+    inventory: InventoryRecord[];
+  }> => request('/analytics/datasets/default'),
 
-export async function fetchFinancialAnalysis(statement?: any): Promise<any> {
-  const res = await fetch(`${API_BASE}/analytics/financial`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: statement ? JSON.stringify(statement) : undefined,
-  });
-  if (!res.ok) throw new Error('Failed to calculate financial metrics');
-  return res.json();
-}
+  fetchPropagation: (supplierId = 'SUP-001', disruptionDays = 45): Promise<CrossDomainPropagationResult> =>
+    request<CrossDomainPropagationResult>('/analytics/propagation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ supplier_id: supplierId, disruption_days: disruptionDays }),
+    }),
 
-export async function fetchSupplierRiskReport(suppliers?: any): Promise<any> {
-  const res = await fetch(`${API_BASE}/analytics/suppliers`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: suppliers ? JSON.stringify(suppliers) : undefined,
-  });
-  if (!res.ok) throw new Error('Failed to analyze suppliers');
-  return res.json();
-}
+  runScenario: (params: ScenarioParameters, investigationId?: string): Promise<ScenarioSimulationResult> => {
+    const qs = investigationId ? `?investigation_id=${encodeURIComponent(investigationId)}` : '';
+    return request<ScenarioSimulationResult>(`/scenarios/run${qs}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+  },
 
-export async function fetchOperationalReport(inventory?: any): Promise<any> {
-  const res = await fetch(`${API_BASE}/analytics/operational`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: inventory ? JSON.stringify(inventory) : undefined,
-  });
-  if (!res.ok) throw new Error('Failed to analyze inventory operations');
-  return res.json();
-}
+  compareScenarios: (scenarios: ScenarioParameters[]): Promise<ScenarioComparisonResult> =>
+    request<ScenarioComparisonResult>('/scenarios/compare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenarios }),
+    }),
 
-export async function runScenarioSimulation(params: any): Promise<any> {
-  const res = await fetch(`${API_BASE}/analytics/simulation`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
-  if (!res.ok) throw new Error('Failed to run scenario simulation');
-  return res.json();
-}
+  fetchGraphTopology: (limitNodes = 200, limitEdges = 500): Promise<GraphTopology> =>
+    request<GraphTopology>(`/graph/topology?limit_nodes=${limitNodes}&limit_edges=${limitEdges}`),
 
-export async function fetchCrossDomainPropagation(supplierId: string = 'SUP-001', disruptionDays: number = 45): Promise<any> {
-  const res = await fetch(`${API_BASE}/analytics/propagation`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ supplier_id: supplierId, disruption_days: disruptionDays }),
-  });
-  if (!res.ok) throw new Error('Failed to trace cross-domain risk');
-  return res.json();
-}
+  fetchGraphStatistics: (): Promise<GraphStatistics> =>
+    request<GraphStatistics>('/graph/statistics'),
 
-export async function fetchDefaultDatasets(): Promise<any> {
-  const res = await fetch(`${API_BASE}/analytics/datasets/default`);
-  if (!res.ok) throw new Error('Failed to fetch default datasets');
-  return res.json();
-}
+  fetchGraphNode: (entityId: string): Promise<GraphNodeDetail> =>
+    request<GraphNodeDetail>(`/graph/nodes/${encodeURIComponent(entityId)}`),
+
+  traceGraphEntity: (
+    entityId: string,
+    direction: 'downstream' | 'upstream' | 'both' = 'downstream',
+    maxDepth = 6
+  ): Promise<TraversalResult> =>
+    request<TraversalResult>(
+      `/graph/trace/${encodeURIComponent(entityId)}?direction=${direction}&max_depth=${maxDepth}`
+    ),
+
+  resolveGraphEntity: (query: string): Promise<EntityResolutionResult> =>
+    request<EntityResolutionResult>('/graph/resolve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+    }),
+
+  rebuildGraph: (): Promise<{ status: string; nodes_created: number; edges_created: number }> =>
+    request('/graph/build', { method: 'POST' }),
+
+  fetchInvestigations: (): Promise<Investigation[]> =>
+    request<Investigation[]>('/investigations'),
+
+  createInvestigation: (payload: {
+    title: string;
+    description?: string;
+    target_entity: string;
+    scenario_parameters?: Record<string, unknown>;
+  }): Promise<Investigation> =>
+    request<Investigation>('/investigations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  runInvestigation: (id: string, asyncMode = false): Promise<{ investigation_id: string; status: string }> =>
+    request(`/investigations/${encodeURIComponent(id)}/run${asyncMode ? '?async_mode=true' : ''}`, {
+      method: 'POST',
+    }),
+
+  fetchInvestigationAgents: (id: string): Promise<{ investigation_id: string; tasks: Array<Record<string, unknown>> }> =>
+    request(`/investigations/${encodeURIComponent(id)}/agents`),
+
+  fetchInvestigationResults: (id: string): Promise<InvestigationResults> =>
+    request<InvestigationResults>(`/investigations/${encodeURIComponent(id)}/results`),
+
+  fetchDocuments: (): Promise<DocumentMetadata[]> =>
+    request<DocumentMetadata[]>('/documents'),
+
+  uploadDocument: (file: File, entityAssociation = 'Apex Global Technologies'): Promise<DocumentUploadResponse> => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('entity_association', entityAssociation);
+    return request<DocumentUploadResponse>('/documents/upload', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  deleteDocument: (docId: string): Promise<{ message: string }> =>
+    request(`/documents/${encodeURIComponent(docId)}`, { method: 'DELETE' }),
+
+  searchEvidence: (query: string, topK = 5): Promise<EvidenceSearchResult[]> =>
+    request<EvidenceSearchResult[]>('/retrieval/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, top_k: topK, use_hybrid: true }),
+    }),
+
+  fetchConnectorsStatus: (): Promise<ConnectorStatus[]> =>
+    request<ConnectorStatus[]>('/connectors/status'),
+
+  syncConnector: (source: string, targetEntity = 'Apex Global Technologies'): Promise<ConnectorSyncResponse> =>
+    request<ConnectorSyncResponse>(`/connectors/${encodeURIComponent(source)}/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target_entity: targetEntity, query_params: {} }),
+    }),
+};

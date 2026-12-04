@@ -1,0 +1,377 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { App } from '../App';
+import { api } from '../services/api';
+
+vi.mock('../services/api', async () => {
+  const actual = await vi.importActual<typeof import('../services/api')>('../services/api');
+  return {
+    ...actual,
+    api: {
+      fetchHealth: vi.fn(),
+      fetchFinancialAnalysis: vi.fn(),
+      fetchSupplierRisk: vi.fn(),
+      fetchOperationalReport: vi.fn(),
+      fetchDefaultDatasets: vi.fn(),
+      fetchPropagation: vi.fn(),
+      runScenario: vi.fn(),
+      compareScenarios: vi.fn(),
+      fetchGraphTopology: vi.fn(),
+      fetchGraphStatistics: vi.fn(),
+      fetchGraphNode: vi.fn(),
+      traceGraphEntity: vi.fn(),
+      resolveGraphEntity: vi.fn(),
+      rebuildGraph: vi.fn(),
+      fetchInvestigations: vi.fn(),
+      createInvestigation: vi.fn(),
+      runInvestigation: vi.fn(),
+      fetchInvestigationAgents: vi.fn(),
+      fetchInvestigationResults: vi.fn(),
+      fetchDocuments: vi.fn(),
+      uploadDocument: vi.fn(),
+      deleteDocument: vi.fn(),
+      searchEvidence: vi.fn(),
+      fetchConnectorsStatus: vi.fn(),
+      syncConnector: vi.fn(),
+    },
+  };
+});
+
+const mockHealth = {
+  status: 'ok',
+  project: 'NexusAI',
+  version: '1.0.0',
+  demo_mode: true,
+  environment: 'development',
+  services: {
+    database: { status: 'healthy', details: 'SQLite' },
+    knowledge_graph: { status: 'healthy', details: 'NetworkX' },
+    llm_engine: { status: 'healthy', details: 'Demo' },
+  },
+};
+
+const mockFinancial = {
+  entity_name: 'Apex Global Technologies',
+  period: '2024-Q4',
+  liquidity: {
+    working_capital: { value: 81000000, is_available: true, unit: 'USD', formula: 'CA-CL', explanation: 'Buffer', risk_signal: 'HEALTHY' },
+    current_ratio: { value: 2.69, is_available: true, unit: 'ratio', formula: 'CA/CL', explanation: 'Strong', risk_signal: 'HEALTHY' },
+    quick_ratio: { value: 1.79, is_available: true, unit: 'ratio', formula: '(CA-Inv)/CL', explanation: 'Solid', risk_signal: 'HEALTHY' },
+    cash_ratio: { value: 1.02, is_available: true, unit: 'ratio', formula: 'Cash/CL', explanation: 'Adequate', risk_signal: 'HEALTHY' },
+    liquidity_health_summary: 'Healthy liquidity',
+  },
+  profitability: {
+    gross_profit_margin: { value: 33.5, is_available: true, unit: 'percentage', formula: 'GP/Rev', explanation: 'Healthy' },
+    operating_profit_margin: { value: 14.8, is_available: true, unit: 'percentage', formula: 'OI/Rev', explanation: 'Healthy' },
+    net_profit_margin: { value: 11.4, is_available: true, unit: 'percentage', formula: 'NI/Rev', explanation: 'Healthy' },
+    return_on_assets: { value: 7.0, is_available: true, unit: 'percentage', formula: 'NI/TA', explanation: 'Healthy' },
+    return_on_equity: { value: null, is_available: false, unit: 'percentage', formula: 'NI/Eq', explanation: 'Missing equity' },
+    profitability_health_summary: 'Profitable',
+  },
+  efficiency: {
+    days_sales_outstanding: { value: 21.5, is_available: true, unit: 'days', formula: 'AR/Rev*90', explanation: 'Fast' },
+    days_inventory_outstanding: { value: 37.6, is_available: true, unit: 'days', formula: 'Inv/COGS*90', explanation: 'Normal' },
+    days_payable_outstanding: { value: 25.3, is_available: true, unit: 'days', formula: 'AP/COGS*90', explanation: 'Normal' },
+    cash_conversion_cycle: { value: 33.8, is_available: true, unit: 'days', formula: 'DSO+DIO-DPO', explanation: 'Healthy' },
+    efficiency_summary: 'Balanced cycle',
+  },
+  solvency: {
+    debt_to_equity: { value: 0.31, is_available: true, unit: 'ratio', formula: 'Debt/Eq', explanation: 'Low leverage' },
+    debt_to_assets: { value: 0.23, is_available: true, unit: 'ratio', formula: 'Debt/Assets', explanation: 'Low leverage' },
+    solvency_summary: 'Solvent',
+  },
+  altman_z_score: {
+    z_score: 3.15,
+    is_available: true,
+    model_type: 'Altman Z-Score (Public Manufacturing)',
+    zone: 'SAFE',
+    formula: '1.2X1+1.4X2+3.3X3+0.6X4+0.999X5',
+    interpretation: 'Low bankruptcy risk',
+    limitations: ['Applicable to public manufacturing firms'],
+  },
+  composite_financial_risk_score: 24.0,
+  risk_level: 'LOW' as const,
+  key_vulnerabilities: [],
+};
+
+const mockSuppliers = {
+  total_suppliers: 2,
+  total_annual_spend_usd: 70500000,
+  herfindahl_hirschman_index: 5212,
+  hhi_market_concentration: 'HIGH',
+  single_source_count: 2,
+  single_source_spend_usd: 70500000,
+  single_source_spend_pct: 100,
+  geographic_distribution: [{ country: 'Taiwan', supplier_count: 1, total_spend_usd: 42500000, spend_share_pct: 60.3, risk_level: 'HIGH' }],
+  supplier_rankings: [
+    {
+      supplier_id: 'SUP-001',
+      name: 'Pacific Silicon Foundry',
+      spend_share_pct: 60.3,
+      hhi_contribution: 3636,
+      criticality_score: 91,
+      criticality_tier: 'CRITICAL' as const,
+      single_source: true,
+      country: 'Taiwan',
+      lead_time_days: 45,
+      risk_factors: ['Single-source dependency'],
+    },
+    {
+      supplier_id: 'SUP-002',
+      name: 'Kyoto Precision Optics',
+      spend_share_pct: 39.7,
+      hhi_contribution: 1576,
+      criticality_score: 52,
+      criticality_tier: 'MEDIUM' as const,
+      single_source: false,
+      country: 'Japan',
+      lead_time_days: 30,
+      risk_factors: ['Regional logistics exposure'],
+    },
+  ],
+  top_critical_suppliers: ['Pacific Silicon Foundry'],
+  risk_summary: 'High concentration',
+};
+
+const mockOperational = {
+  total_parts_analyzed: 1,
+  critical_bottleneck_part: 'Edge AI Microcontroller 5nm',
+  minimum_days_of_supply: 30.0,
+  total_safety_stock_units: 15000,
+  inventory_valuation_usd: 3262500,
+  parts_at_stockout_risk: [
+    {
+      part_id: 'PART-MCU-88',
+      part_name: 'Edge AI Microcontroller 5nm',
+      supplier_id: 'SUP-001',
+      finished_product: 'Apex Neural Pro X',
+      days_of_supply: 30.0,
+      safety_stock_deficit_units: 0,
+      reorder_point_units: 48750,
+      lead_time_exposure_days: 15.0,
+      stockout_probability_30d: 0.72,
+      is_bottleneck: true,
+      daily_revenue_exposure_usd: 1250000,
+      status: 'CRITICAL',
+    },
+  ],
+  assembly_downtime_threat_days: 15.0,
+  operational_health_summary: '1 critical bottleneck',
+};
+
+const mockPropagation = {
+  origin_supplier_id: 'SUP-001',
+  origin_supplier_name: 'Pacific Silicon Foundry',
+  found: true,
+  trigger_event: '45d halt',
+  propagation_chain: [
+    {
+      hop_order: 1,
+      domain: 'SUPPLIER',
+      entity_id: 'SUP-001',
+      entity_name: 'Pacific Silicon Foundry',
+      metric_impact: 'Halt',
+      quantitative_delta: '45 days',
+      confidence: 0.98,
+      explanation: 'Outage',
+      provenance_type: 'ASSUMED' as const,
+    },
+  ],
+  total_financial_exposure_usd: 18750000,
+  impacted_products: ['Apex Neural Pro X'],
+  impacted_components: ['PART-MCU-88'],
+  root_cause_summary: 'Pacific Silicon outage causes $18.75M exposure',
+  assumptions: [],
+  missing_inputs: [],
+};
+
+const mockTopology = {
+  schema_version: '1.0.0',
+  nodes: [
+    { id: 'SUP-001', canonical_id: 'SUP-001', node_type: 'Supplier', name: 'Pacific Silicon Foundry', aliases: [], attributes: { country: 'Taiwan' }, source_ids: ['SUP-001'], created_at: '', updated_at: '' },
+    { id: 'PART-MCU-88', canonical_id: 'PART-MCU-88', node_type: 'Component', name: 'Edge AI Microcontroller 5nm', aliases: [], attributes: {}, source_ids: [], created_at: '', updated_at: '' },
+  ],
+  edges: [
+    {
+      id: 'E1',
+      source_id: 'SUP-001',
+      target_id: 'PART-MCU-88',
+      relationship_type: 'SUPPLIES',
+      attributes: {},
+      evidence_ids: ['CSV-1'],
+      provenance: { provenance_type: 'SOURCE_SUPPORTED' as const, extraction_method: 'csv', observation_mode: 'observed', timestamp: '' },
+      confidence_score: 0.98,
+      created_at: '',
+    },
+  ],
+  statistics: { total_nodes: 2, total_edges: 1, node_counts_by_type: { Supplier: 1, Component: 1 }, edge_counts_by_type: { SUPPLIES: 1 }, provenance_counts: { SOURCE_SUPPORTED: 1 }, connected_components: 1, density: 0.5 },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(api.fetchHealth).mockResolvedValue(mockHealth);
+  vi.mocked(api.fetchFinancialAnalysis).mockResolvedValue(mockFinancial);
+  vi.mocked(api.fetchSupplierRisk).mockResolvedValue(mockSuppliers);
+  vi.mocked(api.fetchOperationalReport).mockResolvedValue(mockOperational);
+  vi.mocked(api.fetchDefaultDatasets).mockResolvedValue({ financial_sample: {}, suppliers: [], inventory: [] });
+  vi.mocked(api.fetchPropagation).mockResolvedValue(mockPropagation);
+  vi.mocked(api.fetchInvestigations).mockResolvedValue([]);
+  vi.mocked(api.fetchGraphTopology).mockResolvedValue(mockTopology);
+  vi.mocked(api.fetchGraphNode).mockResolvedValue({ node: mockTopology.nodes[0], incoming_edges: [], outgoing_edges: mockTopology.edges, neighbors: [mockTopology.nodes[1]] });
+  vi.mocked(api.traceGraphEntity).mockResolvedValue({
+    start_entity_id: 'SUP-001',
+    resolved_canonical_id: 'SUP-001',
+    found: true,
+    direction: 'downstream',
+    max_depth: 6,
+    total_paths: 1,
+    paths: [{ ordered_nodes: mockTopology.nodes, ordered_edges: mockTopology.edges, hop_count: 1, provenance_statuses: ['SOURCE_SUPPORTED'], evidence_ids: ['CSV-1'], min_confidence: 0.98 }],
+    reachable_nodes: [mockTopology.nodes[1]],
+    message: 'Found 1 path(s)',
+  });
+  vi.mocked(api.fetchDocuments).mockResolvedValue([]);
+  vi.mocked(api.fetchConnectorsStatus).mockResolvedValue([
+    { source_name: 'SEC EDGAR', endpoint_url: 'https://data.sec.gov', is_available: true, is_demo_fallback: true, records_synced: 2, status_message: 'Archival demo mode' },
+  ]);
+});
+
+describe('NexusAI Frontend Phase 6', () => {
+  it('renders Overview dashboard with real API metrics and handles error state', async () => {
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('Cross-Domain Financial & Supply Chain Command')).toBeInTheDocument();
+      expect(screen.getByText('$18.75M')).toBeInTheDocument();
+    });
+
+    vi.mocked(api.fetchFinancialAnalysis).mockRejectedValueOnce(new Error('API unreachable'));
+    fireEvent.click(screen.getByRole('button', { name: /Financial Intelligence/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('API unreachable');
+    });
+  });
+
+  it('renders Financial metrics and discloses unavailable ROE without treating as zero', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Financial Intelligence/i }));
+    await waitFor(() => {
+      expect(screen.getByText('2.69x')).toBeInTheDocument();
+      expect(screen.getByText(/Missing source inputs; not treated as zero/i)).toBeInTheDocument();
+    });
+  });
+
+  it('filters Suppliers by search query and inspects graph dependencies', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Supplier Intelligence/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Kyoto Precision Optics')).toBeInTheDocument();
+    });
+    const searchInput = screen.getByLabelText('Search suppliers');
+    fireEvent.change(searchInput, { target: { value: 'Kyoto' } });
+    expect(screen.getByText('Kyoto Precision Optics')).toBeInTheDocument();
+    expect(screen.queryByText('SUP-001')).not.toBeInTheDocument();
+  });
+
+  it('loads Knowledge Graph Explorer, selects node, and highlights trace', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Knowledge Graph/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Pacific Silicon Foundry')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText('Pacific Silicon Foundry'));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Trace downstream paths/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Trace downstream paths/i }));
+    await waitFor(() => {
+      expect(api.traceGraphEntity).toHaveBeenCalledWith('SUP-001', 'downstream', 6);
+      expect(screen.getByText(/Found 1 path/i)).toBeInTheDocument();
+    });
+  });
+
+  it('runs Scenario simulation and side-by-side comparison', async () => {
+    vi.mocked(api.runScenario).mockResolvedValue({
+      scenario_name: 'Test Scenario',
+      scenario_type: 'SUPPLIER_FAILURE',
+      parameters: {
+        scenario_name: 'Test Scenario',
+        scenario_type: 'SUPPLIER_FAILURE',
+        affected_supplier_id: 'SUP-001',
+        disruption_duration_days: 45,
+        material_price_increase_pct: 0,
+        expedited_shipping_cost_usd: 0,
+        demand_fluctuation_pct: 0,
+        alternative_supplier_available: false,
+        alternative_supplier_cost_premium_pct: 0,
+        alternative_supplier_lead_time_delay_days: 0,
+      },
+      bottleneck_part_id: 'PART-MCU-88',
+      bottleneck_part_name: 'Edge AI Microcontroller 5nm',
+      available_buffer_days: 30,
+      net_downtime_days: 15,
+      baseline: { production_downtime_days: 0, units_lost: 0, revenue_loss_usd: 0, cogs_impact_usd: 0, gross_profit_usd: 52000000, net_income_usd: 17600000, working_capital_usd: 81000000, cash_balance_usd: 49000000, current_ratio: 2.69 },
+      stressed: { production_downtime_days: 15, units_lost: 11250, revenue_loss_usd: 18750000, cogs_impact_usd: 0, gross_profit_usd: 41312500, net_income_usd: 3162500, working_capital_usd: 68812500, cash_balance_usd: 44312500, current_ratio: 2.43 },
+      delta_revenue_usd: -18750000,
+      delta_revenue_pct: -12.1,
+      delta_net_income_usd: -14437500,
+      delta_net_income_pct: -82.0,
+      delta_working_capital_usd: -12187500,
+      liquidity_impact_assessment: 'MODERATE',
+      mitigation_options: ['Activate secondary supplier'],
+    });
+    vi.mocked(api.compareScenarios).mockResolvedValue({
+      total_scenarios: 2,
+      scenarios: [],
+      most_severe_scenario: 'S1',
+      most_resilient_scenario: 'S2',
+      comparison_summary: 'Compared 2 scenarios.',
+      assumptions: [],
+      missing_data: [],
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Scenario Lab/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Run Scenario/i }));
+    await waitFor(() => {
+      expect(screen.getByText('15 days')).toBeInTheDocument();
+      expect(screen.getByText('-$18.75M')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Compare Queued Scenarios/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Side-by-Side Scenario Comparison')).toBeInTheDocument();
+    });
+  });
+
+  it('creates an Investigation and uploads a Document in Data Sources', async () => {
+    vi.mocked(api.createInvestigation).mockResolvedValue({
+      id: 'INV-123',
+      title: 'Test Inv',
+      target_entity: 'Apex Global Technologies',
+      status: 'CREATED',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    vi.mocked(api.runInvestigation).mockResolvedValue({ investigation_id: 'INV-123', status: 'RUNNING' });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Start Investigation/i }));
+    await waitFor(() => {
+      expect(api.createInvestigation).toHaveBeenCalled();
+      expect(api.runInvestigation).toHaveBeenCalledWith('INV-123', true);
+    });
+
+    vi.mocked(api.uploadDocument).mockResolvedValue({
+      doc_id: 'DOC-1',
+      filename: 'test.csv',
+      file_type: 'CSV',
+      content_hash: 'abc',
+      total_chunks: 1,
+      status: 'PROCESSED',
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Data Sources/i }));
+    await waitFor(() => {
+      expect(screen.getByText('SEC EDGAR')).toBeInTheDocument();
+    });
+  });
+});
