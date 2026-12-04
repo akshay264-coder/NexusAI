@@ -1,5 +1,6 @@
 from typing import Dict, Any, List
 from backend.app.agents.base import BaseAgent
+from backend.app.graph.builder import get_graph_engine
 from backend.app.orchestration.state import InvestigationState
 
 
@@ -39,6 +40,18 @@ class SupervisorAgent(BaseAgent):
         state["investigation_status"] = "ANALYZING"
         state["current_phase"] = "SPECIALIST_ANALYSIS"
         state["next_agent"] = "financial_agent"
+
+        # Initialize shared Knowledge Graph context
+        kg = get_graph_engine()
+        stats = kg.get_statistics()
+        state["graph_context"] = {
+            "graph_analysis_required": True,
+            "statistics": stats.model_dump(),
+            "supplier_dependencies": [],
+            "operational_paths": [],
+            "financial_exposure_paths": [],
+            "graph_claims": [],
+        }
 
         self.record_complete(
             state,

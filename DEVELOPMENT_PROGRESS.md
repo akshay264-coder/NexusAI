@@ -4,7 +4,7 @@
 - **Project Name:** NexusAI — Multi-Agent Financial & Supply Chain Risk Intelligence
 - **Repository:** https://github.com/akshay264-coder/NexusAI
 - **Current Branch:** `main`
-- **Current Phase:** Phase 4 (RAG Pipeline & Data Connectors) — **COMPLETED & TESTED** ✅
+- **Current Phase:** Phase 5 (Knowledge Graph & Scenario Intelligence) — **COMPLETED & TESTED** ✅
 
 ---
 
@@ -16,8 +16,8 @@
 | **Phase 2** | Intelligence Engine (Deterministic financial, supplier, operational, simulation algorithms & cross-domain graph) | ✅ Completed | 15 / 15 Backend Tests + Frontend Build Verified |
 | **Phase 3** | Multi-Agent Orchestration (LangGraph supervisor, 6 specialist agents, state management, critic verification) | ✅ Completed | 27 / 27 Backend Tests + Frontend Build Verified |
 | **Phase 4** | RAG Pipeline & Data Connectors (Document ingestion, Qdrant/memory vector store, SEC EDGAR/World Bank/Open Supply Hub connectors) | ✅ Completed | 40 / 40 Backend Tests + Frontend Build Verified |
-| **Phase 5** | Knowledge Graph & Interactive Scenario Lab (Neo4j / in-memory graph, cross-domain propagation, what-if simulations) | ⏳ Next | - |
-| **Phase 6** | Frontend Interface (React, TypeScript, Vite, Tailwind, Recharts, React Flow, 10 enterprise screens) | ⏳ Pending | - |
+| **Phase 5** | Knowledge Graph & Interactive Scenario Lab (Typed schemas, entity resolution, dynamic NetworkX graph, provenance, multi-hop traversal, scenario comparison, Graph & Scenario APIs) | ✅ Completed | 47 / 47 Backend Tests + Frontend Build Verified |
+| **Phase 6** | Frontend Interface (React, TypeScript, Vite, Tailwind, Recharts, React Flow, 10 enterprise screens) | ⏳ Next | - |
 | **Phase 7** | Evaluation Framework & Benchmarks (Single-agent vs Multi-agent vs Deterministic baseline, metrics, test cases) | ⏳ Pending | - |
 | **Phase 8** | Production Hardening, Security, Docker, Documentation & Demonstration | ⏳ Pending | - |
 
@@ -116,3 +116,26 @@
   - Total test suite: **40 / 40 tests passed** in 13.48s.
   - Frontend production build verified: **1574 modules transformed**, 0 errors, 166.35 kB bundle.
 - [x] Phase 4 signed off.
+
+### Phase 5: Knowledge Graph & Scenario Intelligence (Completed)
+- [x] **Typed Knowledge Graph Schemas** (`backend/app/schemas/graph.py`):
+  - Enums for `NodeType` (14 types: Company, Supplier, Facility, Product, Component, Material, Country, Port, FinancialMetric, InventoryItem, Risk, Event, Document, Scenario), `RelationshipType` (13 types), and `ProvenanceType` (`SOURCE_SUPPORTED`, `CALCULATED`, `INFERRED`, `ASSUMED`).
+  - Validated `GraphNode`, `GraphEdge`, `EdgeProvenance`, `GraphTopology`, `GraphNodeDetail`, `GraphEdgeDetail`, `SubgraphResponse`, `TraversalRequest`, `TraversalResult`, `EntityResolutionRequest`, `EntityResolutionResult`, `GraphBuildStatus`.
+- [x] **Entity Normalization & Resolution** (`backend/app/graph/resolution.py`):
+  - `EntityResolutionService` supporting whitespace/case normalization, legal suffix stripping, canonical IDs, known aliases, external IDs (SEC CIK, Open Supply Hub IDs), duplicate detection, collision detection, and conservative fuzzy matching with `UNCERTAIN_MANUAL_REVIEW` status.
+- [x] **Dynamic NetworkX Knowledge Graph Engine & Persistence** (`backend/app/graph/engine.py`, `backend/app/graph/builder.py`):
+  - Managed `KnowledgeGraphEngine` with referential integrity on node removal, invalid edge rejection, subgraph extraction, cycle-safe multi-hop BFS/DFS traversal (`downstream`, `upstream`, `both`), and `JsonGraphStorageBackend` versioned persistence.
+  - Dynamic builder indexing all 6 synthetic suppliers (`SUP-001`..`SUP-006`), all 5 components/inventory items, finished products, financial metrics, disruption scenarios, Phase 4 RAG citations (`SUPPORTS` edges), and Phase 4 connector outputs (`Open Supply Hub`, `SEC EDGAR`, `World Bank`).
+- [x] **Cross-Domain Risk Propagation & Scenario Intelligence** (`backend/app/analytics/propagation.py`, `backend/app/analytics/simulation.py`):
+  - Refactored `CrossDomainPropagationEngine` to traverse the shared graph dynamically and return explicit `found=False` responses for unknown suppliers instead of silent fallback.
+  - Wired `demand_fluctuation_pct` into `ScenarioSimulationEngine.simulate()` and added `compare_scenarios()` for side-by-side comparison.
+- [x] **Graph & Scenario REST APIs** (`backend/app/api/v1/graph.py`, `backend/app/api/v1/scenarios.py`):
+  - 9 Graph endpoints (`/api/v1/graph/topology`, `/statistics`, `/nodes/{entity_id}`, `/edges/{edge_id}`, `/neighbors/{entity_id}`, `/trace/{entity_id}`, `/build`, `/resolve`, `/subgraph`).
+  - 3 Scenario endpoints (`/api/v1/scenarios/run`, `/compare`, `/history/{investigation_id}`).
+- [x] **LangGraph Graph Context Integration**:
+  - Added `graph_context` to `InvestigationState` and integrated graph lookups into Supervisor, Financial, Supplier, Operational, Scenario, Critic (rejecting unsupported `INFERRED` graph claims), and Report agents.
+- [x] **Comprehensive Testing & Verification**:
+  - `backend/tests/test_phase5_graph.py`: 7 test suites covering all 21 Phase 5 test cases.
+  - Total test suite: **47 / 47 tests passed** in 5.21s.
+  - Frontend production build verified: **1574 modules transformed**, 0 errors.
+- [x] Phase 5 signed off.

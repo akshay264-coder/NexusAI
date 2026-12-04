@@ -242,6 +242,21 @@ class ScenarioSimulationResult(BaseModel):
     mitigation_options: List[str]
 
 
+class ScenarioComparisonRequest(BaseModel):
+    scenarios: List[ScenarioParameters] = Field(min_length=1, max_length=10)
+    investigation_id: Optional[str] = None
+
+
+class ScenarioComparisonResult(BaseModel):
+    total_scenarios: int
+    scenarios: List[ScenarioSimulationResult]
+    most_severe_scenario: str
+    most_resilient_scenario: str
+    comparison_summary: str
+    assumptions: List[str] = Field(default_factory=list)
+    missing_data: List[str] = Field(default_factory=list)
+
+
 # ---------------------------------------------------------------------------
 # MODULE 5: CROSS-DOMAIN PROPAGATION SCHEMAS
 # ---------------------------------------------------------------------------
@@ -255,13 +270,19 @@ class PropagationHop(BaseModel):
     quantitative_delta: str
     confidence: float
     explanation: str
+    provenance_type: str = "CALCULATED"
+    evidence_ids: List[str] = Field(default_factory=list)
 
 
 class CrossDomainPropagationResult(BaseModel):
     origin_supplier_id: str
     origin_supplier_name: str
+    found: bool = True
     trigger_event: str
     propagation_chain: List[PropagationHop]
     total_financial_exposure_usd: float
     impacted_products: List[str]
+    impacted_components: List[str] = Field(default_factory=list)
     root_cause_summary: str
+    assumptions: List[str] = Field(default_factory=list)
+    missing_inputs: List[str] = Field(default_factory=list)

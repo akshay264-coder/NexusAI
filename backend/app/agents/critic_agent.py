@@ -127,6 +127,48 @@ class CriticAgent(BaseAgent):
         else:
             checks_passed += 1
 
+        # ----------------------------------------------------
+        # Check 5: Knowledge Graph Provenance & Unsupported Claims
+        # ----------------------------------------------------
+        checks_performed += 1
+        graph_ctx = state.get("graph_context") or {}
+        prop = state.get("propagation_findings") or {}
+        unsupported_graph_claims = []
+
+        for claim in graph_ctx.get("graph_claims", []):
+            prov_type = claim.get("provenance_type", "INFERRED")
+            ev_ids = claim.get("evidence_ids") or []
+            if prov_type == "INFERRED" and not ev_ids:
+                unsupported_graph_claims.append(claim.get("claim", "Unnamed graph claim"))
+
+        for hop in prop.get("propagation_chain", []):
+            if hop.get("provenance_type") == "INFERRED" and not hop.get("evidence_ids"):
+                unsupported_graph_claims.append(f"Hop {hop.get('hop_order')}: {hop.get('entity_name')}")
+
+        if unsupported_graph_claims:
+            contradictions.append({
+                "field": "graph_evidence_grounding",
+                "agent_a": "critic_agent",
+                "claim_a": "Graph relationships and propagation hops require supporting evidence or deterministic derivation.",
+                "agent_b": "knowledge_graph",
+                "claim_b": f"Unsupported inferred graph claim(s): {', '.join(unsupported_graph_claims)}",
+                "severity": "CRITICAL",
+                "resolution_note": "Attach verified evidence_ids or remove unsupported inferred graph claim.",
+            })
+        elif prop and prop.get("found") is False:
+            contradictions.append({
+                "field": "graph_entity_resolution",
+                "agent_a": "critic_agent",
+                "claim_a": "Propagation target must resolve to a canonical graph entity.",
+                "agent_b": "scenario_agent",
+                "claim_b": prop.get("root_cause_summary", "Unresolved supplier entity."),
+                "severity": "WARNING",
+                "resolution_note": "Verify supplier identifier in knowledge graph.",
+            })
+            checks_passed += 1
+        else:
+            checks_passed += 1
+
         state["contradictions"] = contradictions
 
         # Verification Outcome Determination

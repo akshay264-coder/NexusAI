@@ -264,27 +264,26 @@ flowchart TD
 ## 8. Development Milestone Checklist
 
 - [x] **Milestone 0: Inspection & Planning**
-- [ ] **Milestone 1: Backend & Data Foundation (Phase 1)**
+- [x] **Milestone 1: Backend & Data Foundation (Phase 1)**
   - Backend structure, environment configuration, SQLite/Postgres DB setup.
   - Core FastAPI application with health check endpoints.
   - Realistic enterprise synthetic datasets generator (Acme Electronics supply chain & financials).
   - Frontend React + TypeScript + Vite + Tailwind CSS scaffolding.
   - Phase 1 unit tests passing.
-- [ ] **Milestone 2: Intelligence Engine (Phase 2)**
+- [x] **Milestone 2: Intelligence Engine (Phase 2)**
   - Deterministic financial calculation library.
   - Supplier dependency & HHI concentration engine.
   - Operational buffer & inventory depletion engine.
   - Deterministic simulation mathematics.
-- [ ] **Milestone 3: LangGraph Agent Orchestration (Phase 3)**
+- [x] **Milestone 3: LangGraph Agent Orchestration (Phase 3)**
   - Supervisor state machine, task distribution.
   - 6 specialist agent implementations.
   - Critic verification rules and anti-hallucination guardrails.
-- [ ] **Milestone 4: RAG & Data Connectors (Phase 4)**
+- [x] **Milestone 4: RAG & Data Connectors (Phase 4)**
   - Document ingestion, chunking, metadata extraction.
   - Vector storage & retrieval pipeline with source tracking.
-- [ ] **Milestone 5: Knowledge Graph & Cross-Domain Engine (Phase 5)**
-  - Graph entity models and path propagation logic.
-  - Cross-domain cascade: Supplier Disruption -> Financial Impact.
+- [x] **Milestone 5: Knowledge Graph & Cross-Domain Engine (Phase 5)**
+  - Typed node/edge schemas, entity resolution, dynamic NetworkX graph with JSON persistence, provenance tracking, multi-hop traversal, scenario comparison, and Graph/Scenario APIs.
 - [ ] **Milestone 6: Frontend Development & Integration (Phase 6)**
   - 10 complete enterprise screens matching dark navy/charcoal design system.
   - Interactive charts, React Flow graphs, real-time agent status streaming.
@@ -321,3 +320,22 @@ flowchart TD
    - Implement FastAPI application with health check endpoints.
    - Initialize Vite + React + TypeScript + Tailwind frontend skeleton.
    - Execute unit tests for Phase 1 and update `DEVELOPMENT_PROGRESS.md`.
+
+---
+
+## 11. Phase 5: Knowledge Graph & Scenario Intelligence Architecture
+
+```mermaid
+flowchart LR
+    DS["Data Sources (CSV, RAG, Connectors)"] --> ER["Entity Resolution"]
+    ER --> KG["Knowledge Graph (NetworkX + JSON Persistence)"]
+    KG --> RP["Cross-Domain Risk Propagation"]
+    RP --> SS["Scenario Simulation & Comparison"]
+    SS --> MA["Multi-Agent Analysis (LangGraph)"]
+    MA --> CV["Critic Verification (Provenance & Arithmetic)"]
+    CV --> FR["Final Report"]
+```
+
+- **Entity Resolution (`backend/app/graph/resolution.py`):** Deterministic-first resolution (external ID -> canonical ID -> normalized legal name -> alias -> conservative fuzzy review) with collision and duplicate detection.
+- **Provenance Model (`EdgeProvenance`):** Distinguishes `SOURCE_SUPPORTED`, `CALCULATED`, `INFERRED`, and `ASSUMED` relationships, preserving `evidence_id`, `source_doc_id`, `rag_chunk_id`, `connector_source`, and `supporting_text`.
+- **Persistence & Limitations:** Uses an in-memory NetworkX `DiGraph` backed by versioned JSON serialization (`data/knowledge_graph.json`). Neo4j settings are configured in `config.py` for future optional deployment, while local execution runs with zero external database dependencies.

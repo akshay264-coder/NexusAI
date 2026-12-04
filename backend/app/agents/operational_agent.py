@@ -4,6 +4,8 @@ from backend.app.orchestration.state import InvestigationState, EvidenceItemRef
 from backend.app.schemas.analytics import InventoryRecord
 from backend.app.analytics.operational import OperationalIntelligenceEngine
 from backend.app.api.v1.analytics import _load_default_inventory
+from backend.app.graph.builder import get_graph_engine
+from backend.app.schemas.graph import TraversalRequest
 
 
 class OperationalAgent(BaseAgent):
@@ -50,6 +52,22 @@ class OperationalAgent(BaseAgent):
 
             if "operational_analysis" not in state["completed_subtasks"]:
                 state["completed_subtasks"].append("operational_analysis")
+
+            # Graph Context: capture downstream product & revenue paths from bottleneck parts
+            kg = get_graph_engine()
+            ops_paths = []
+            for part in report.parts_at_stockout_risk[:3]:
+                tr = kg.traverse(
+                    TraversalRequest(start_entity_id=part.part_id, direction="downstream", max_depth=4, limit_paths=4)
+                )
+                if tr.found:
+                    ops_paths.append({
+                        "part_id": part.part_id,
+                        "impacted_nodes": [n.id for n in tr.reachable_nodes],
+                    })
+            graph_ctx = state.get("graph_context") or {}
+            graph_ctx["operational_paths"] = ops_paths
+            state["graph_context"] = graph_ctx
 
             summary = (
                 f"Evaluated {report.total_parts_analyzed} components ($ {report.inventory_valuation_usd:,.0f} valuation). "

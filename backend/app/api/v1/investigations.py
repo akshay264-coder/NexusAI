@@ -43,6 +43,7 @@ def _init_graph_state(inv: Investigation, payload: InvestigationCreate) -> Inves
         "operational_findings": None,
         "scenario_findings": None,
         "propagation_findings": None,
+        "graph_context": None,
         "evidence_references": [],
         "contradictions": [],
         "critic_approved": False,

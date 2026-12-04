@@ -6,6 +6,8 @@ from backend.app.analytics.supplier import SupplierRiskEngine
 from backend.app.api.v1.analytics import _load_default_suppliers
 from backend.app.schemas.rag import RetrievalQuery
 from backend.app.rag.retriever import default_retriever
+from backend.app.graph.builder import get_graph_engine
+from backend.app.schemas.graph import NodeType, TraversalRequest
 
 
 class SupplierAgent(BaseAgent):
@@ -68,6 +70,23 @@ class SupplierAgent(BaseAgent):
 
             if "supplier_analysis" not in state["completed_subtasks"]:
                 state["completed_subtasks"].append("supplier_analysis")
+
+            # Graph Context: map supplier dependencies & connected facilities/components
+            kg = get_graph_engine()
+            supp_deps = []
+            for s in suppliers[:5]:
+                tr = kg.traverse(
+                    TraversalRequest(start_entity_id=s.supplier_id, direction="downstream", max_depth=3, limit_paths=5)
+                )
+                if tr.found:
+                    supp_deps.append({
+                        "supplier_id": s.supplier_id,
+                        "name": s.name,
+                        "connected_nodes": [n.id for n in tr.reachable_nodes],
+                    })
+            graph_ctx = state.get("graph_context") or {}
+            graph_ctx["supplier_dependencies"] = supp_deps
+            state["graph_context"] = graph_ctx
 
             summary = (
                 f"Audited {report.total_suppliers} suppliers ($ {report.total_annual_spend_usd:,.0f} spend). "

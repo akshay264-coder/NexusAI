@@ -6,6 +6,8 @@ from backend.app.analytics.financial import FinancialIntelligenceEngine
 from backend.app.api.v1.analytics import _load_default_financials
 from backend.app.schemas.rag import RetrievalQuery
 from backend.app.rag.retriever import default_retriever
+from backend.app.graph.builder import get_graph_engine
+from backend.app.schemas.graph import TraversalRequest
 
 
 class FinancialAgent(BaseAgent):
@@ -79,6 +81,22 @@ class FinancialAgent(BaseAgent):
 
             if "financial_analysis" not in state["completed_subtasks"]:
                 state["completed_subtasks"].append("financial_analysis")
+
+            # Graph Context: trace upstream exposure paths feeding Corporate Revenue & Debt Covenant
+            kg = get_graph_engine()
+            cov_trace = kg.traverse(
+                TraversalRequest(start_entity_id="FIN-DEBT-COVENANT", direction="upstream", max_depth=4, limit_paths=10)
+            )
+            graph_ctx = state.get("graph_context") or {}
+            graph_ctx["financial_exposure_paths"] = [
+                {
+                    "path": [n.id for n in p.ordered_nodes],
+                    "hop_count": p.hop_count,
+                    "provenance": [pt.value for pt in p.provenance_statuses],
+                }
+                for p in cov_trace.paths[:5]
+            ]
+            state["graph_context"] = graph_ctx
 
             summary = (
                 f"Completed financial analysis for {statement.entity_name}. "

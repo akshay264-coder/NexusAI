@@ -5,6 +5,7 @@ from backend.app.schemas.analytics import ScenarioParameters, FinancialStatement
 from backend.app.analytics.simulation import ScenarioSimulationEngine
 from backend.app.analytics.propagation import CrossDomainPropagationEngine
 from backend.app.api.v1.analytics import _load_default_financials, _load_default_inventory
+from backend.app.graph.builder import get_graph_engine
 
 
 class ScenarioAgent(BaseAgent):
@@ -40,13 +41,26 @@ class ScenarioAgent(BaseAgent):
             )
             state["scenario_findings"] = sim_result.model_dump()
 
-            # 4. Call deterministic Cross-Domain Propagation Engine (Phase 2 reuse!)
-            prop_engine = CrossDomainPropagationEngine()
+            # 4. Call deterministic Cross-Domain Propagation Engine (shared Knowledge Graph!)
+            prop_engine = CrossDomainPropagationEngine(graph_engine=get_graph_engine())
             prop_result = prop_engine.trace_disruption(
                 supplier_id=params.affected_supplier_id or "SUP-001",
                 disruption_days=params.disruption_duration_days,
+                alternative_supplier_available=params.alternative_supplier_available,
+                alternative_lead_time_delay_days=params.alternative_supplier_lead_time_delay_days,
             )
             state["propagation_findings"] = prop_result.model_dump()
+
+            graph_ctx = state.get("graph_context") or {}
+            graph_ctx["propagation_summary"] = {
+                "origin_supplier_id": prop_result.origin_supplier_id,
+                "found": prop_result.found,
+                "hop_count": len(prop_result.propagation_chain),
+                "impacted_components": prop_result.impacted_components,
+                "impacted_products": prop_result.impacted_products,
+                "total_financial_exposure_usd": prop_result.total_financial_exposure_usd,
+            }
+            state["graph_context"] = graph_ctx
 
             # 5. Register evidence references
             ev1: EvidenceItemRef = {

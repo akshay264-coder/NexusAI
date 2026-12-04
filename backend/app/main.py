@@ -7,6 +7,8 @@ from backend.app.api.v1.analytics import router as analytics_router
 from backend.app.api.v1.investigations import router as investigations_router
 from backend.app.api.v1.documents import router as documents_router
 from backend.app.api.v1.connectors import router as connectors_router
+from backend.app.api.v1.graph import router as graph_router
+from backend.app.api.v1.scenarios import router as scenarios_router
 
 # Initialize database schema upon application startup
 init_db()
@@ -38,6 +40,8 @@ app.include_router(analytics_router, prefix=settings.API_V1_STR, tags=["Determin
 app.include_router(investigations_router, prefix=settings.API_V1_STR, tags=["Multi-Agent Investigations"])
 app.include_router(documents_router, prefix=settings.API_V1_STR, tags=["RAG & Documents"])
 app.include_router(connectors_router, prefix=settings.API_V1_STR, tags=["External Data Connectors"])
+app.include_router(graph_router, prefix=settings.API_V1_STR, tags=["Knowledge Graph"])
+app.include_router(scenarios_router, prefix=settings.API_V1_STR, tags=["Scenario Intelligence"])
 
 
 @app.get("/")

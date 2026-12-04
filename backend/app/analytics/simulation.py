@@ -3,6 +3,7 @@ from backend.app.schemas.analytics import (
     ScenarioParameters,
     SimulationMetrics,
     ScenarioSimulationResult,
+    ScenarioComparisonResult,
     FinancialStatementInput,
     InventoryRecord,
 )
@@ -130,12 +131,17 @@ class ScenarioSimulationEngine:
 
         part_id = part_info["part_id"]
         part_name = part_info["part_name"]
-        daily_cons = part_info["daily_consumption"]
-        daily_rev_loss = part_info["daily_revenue_impact"]
+        base_daily_cons = part_info["daily_consumption"]
+        base_daily_rev_loss = part_info["daily_revenue_impact"]
         unit_cost = part_info["unit_cost"]
 
-        # Calculate Available Buffer Days
-        buffer_days = round(part_info["current_stock"] / daily_cons, 1) if daily_cons > 0 else 30.0
+        # Apply demand_fluctuation_pct to consumption and revenue sensitivity
+        demand_multiplier = max(0.0, 1.0 + (params.demand_fluctuation_pct / 100.0))
+        daily_cons = base_daily_cons * demand_multiplier
+        daily_rev_loss = base_daily_rev_loss * demand_multiplier
+
+        # Calculate Available Buffer Days under effective demand rate
+        buffer_days = round(part_info["current_stock"] / daily_cons, 1) if daily_cons > 0 else 999.0
 
         # Calculate Net Operational Downtime
         gross_disruption = float(params.disruption_duration_days)
@@ -241,4 +247,49 @@ class ScenarioSimulationEngine:
             delta_working_capital_usd=delta_wc,
             liquidity_impact_assessment=liq_assessment,
             mitigation_options=mitigation_options,
+        )
+
+    @classmethod
+    def compare_scenarios(
+        cls,
+        scenarios: List[ScenarioParameters],
+        financial_baseline: Optional[FinancialStatementInput] = None,
+        inventory_items: Optional[List[InventoryRecord]] = None,
+    ) -> ScenarioComparisonResult:
+        """Execute and compare multiple disruption/mitigation scenarios side-by-side."""
+        results = [
+            cls.simulate(
+                params=sc,
+                financial_baseline=financial_baseline,
+                inventory_items=inventory_items,
+            )
+            for sc in scenarios
+        ]
+        most_severe = min(results, key=lambda r: r.delta_net_income_usd)
+        most_resilient = max(results, key=lambda r: r.delta_net_income_usd)
+
+        assumptions = [
+            "All scenarios are evaluated deterministically against the same baseline financial statement.",
+            "Scenario outputs represent conditional stress-test estimates, not probabilistic forecasts.",
+        ]
+        missing_data: List[str] = []
+        if financial_baseline is None:
+            missing_data.append("Custom financial baseline not supplied; used default 2024-Q4 synthetic baseline.")
+        if inventory_items is None:
+            missing_data.append("Custom inventory table not supplied; used default parts catalog.")
+
+        summary = (
+            f"Compared {len(results)} scenarios. Most severe impact: '{most_severe.scenario_name}' "
+            f"(Revenue delta: ${most_severe.delta_revenue_usd:,.0f}, Net Income delta: ${most_severe.delta_net_income_usd:,.0f}). "
+            f"Most resilient outcome: '{most_resilient.scenario_name}' "
+            f"(Net Income delta: ${most_resilient.delta_net_income_usd:,.0f})."
+        )
+        return ScenarioComparisonResult(
+            total_scenarios=len(results),
+            scenarios=results,
+            most_severe_scenario=most_severe.scenario_name,
+            most_resilient_scenario=most_resilient.scenario_name,
+            comparison_summary=summary,
+            assumptions=assumptions,
+            missing_data=missing_data,
         )

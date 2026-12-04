@@ -112,6 +112,22 @@ class ReportAgent(BaseAgent):
                 "liquidity_assessment": sim.get("liquidity_impact_assessment"),
             },
             "propagation_chain": prop.get("propagation_chain", []),
+            "knowledge_graph_summary": {
+                "statistics": (state.get("graph_context") or {}).get("statistics"),
+                "supplier_dependencies": (state.get("graph_context") or {}).get("supplier_dependencies", []),
+                "operational_paths": (state.get("graph_context") or {}).get("operational_paths", []),
+                "financial_exposure_paths": (state.get("graph_context") or {}).get("financial_exposure_paths", []),
+                "propagation_summary": (state.get("graph_context") or {}).get("propagation_summary"),
+            },
+            "epistemic_breakdown": {
+                "calculated_metrics": ["Liquidity ratios", "Altman Z-Score", "HHI", "Days of Supply", "Scenario Deltas"],
+                "assumptions": prop.get("assumptions", []),
+                "missing_inputs": prop.get("missing_inputs", []),
+                "inferences": [
+                    c.get("claim_b") for c in (state.get("contradictions") or [])
+                    if c.get("field") == "graph_evidence_grounding"
+                ],
+            },
             "recommendations": recommendations,
             "evidence_citations": [
                 {
