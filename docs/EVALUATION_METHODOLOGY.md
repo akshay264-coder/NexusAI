@@ -29,9 +29,18 @@ Unsupported capabilities (e.g., cross-domain graph paths on Config A) are marked
 
 ---
 
-## 3. Measured Baseline Results (`NEXUS_DEMO_MODE=true`)
+## 3. Metric Formula Definitions
 
-*(Source: [PHASE_7_EVALUATION_REPORT.md](file:///c:/Users/aksha/Downloads/NexusAI/PHASE_7_EVALUATION_REPORT.md); external live API providers were **not executed** because live API credentials were unavailable).*
+- **Numerical Accuracy & MAE:** Prediction $y$ matches expected baseline $y^*$ when $|y - y^*| \le \max(\text{abs\_tol}, |y^*| \cdot \text{rel\_tol})$. Cases without expected numeric fields score `NOT_APPLICABLE`.
+- **Retrieval (`P@K`, `R@K`, `MRR`, `NDCG@K`):** Computed over `top_k` returned document chunks against ground-truth relevant document IDs attached to each benchmark case.
+- **Graph Path Recall & Completeness:** Longest Common Subsequence (LCS) ratio and node coverage of returned propagation paths vs. expected risk-chain targets (`SUP-* -> PART-* -> Product -> Financial`).
+- **Evidence & Contradiction Reliability:** Measures `citation_coverage`, `claim_support_rate`, `unsupported_claim_rate`, `assumption_disclosure_rate`, `missing_data_disclosure_rate`, and `contradiction_detection_rate` without treating similarity scores as proof.
+
+---
+
+## 4. Measured Baseline Results (`NEXUS_DEMO_MODE=true`)
+
+*(Source: [PHASE_7_EVALUATION_REPORT.md](../PHASE_7_EVALUATION_REPORT.md); executed in-process on local Windows Python 3.13 in deterministic Demo Mode without network latency. External OpenAI, Anthropic, and Ollama trials were **not executed** because live API credentials/services were unavailable locally, so external token counts and estimated costs are recorded as **`Unavailable / N/A`**.)*
 
 | Configuration | Completion | Numerical Acc | Retrieval R@3 | Path Recall | Citation Cov | Contradiction Det | Avg Latency (ms) | Overall Score |
 |---|---|---|---|---|---|---|---|---|

@@ -207,10 +207,14 @@ def test_rbac_enforcement_across_roles(isolated_env):
     client.cookies.clear()
     assert client.post("/api/v1/analytics/financial").status_code == 401
     assert client.get("/api/v1/graph/topology").status_code == 401
+    assert client.post("/api/v1/evaluation/compare-configs", json={}).status_code == 401
+    assert client.get("/api/v1/evaluation/compare-experiments?exp_a=1&exp_b=2").status_code == 401
 
     # VIEWER allowed read-only routes, denied mutations
     assert client.get("/api/v1/analytics/datasets/default", headers=viewer_hdr).status_code == 200
     assert client.get("/api/v1/graph/topology", headers=viewer_hdr).status_code == 200
+    assert client.get("/api/v1/evaluation/compare-experiments?exp_a=missing1&exp_b=missing2", headers=viewer_hdr).status_code == 404
+    assert client.post("/api/v1/evaluation/compare-configs", headers=viewer_hdr, json={}).status_code == 403
     assert client.post("/api/v1/investigations", headers=viewer_hdr, json={
         "title": "Blocked",
         "target_entity": "Apex",

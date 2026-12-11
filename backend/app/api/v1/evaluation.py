@@ -180,6 +180,7 @@ def repeat_experiment(
 def compare_configurations(
     request: ExperimentRequest = Body(default_factory=ExperimentRequest),
     db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
 ):
     """Run and persist a four-configuration comparison across the benchmark dataset."""
     return run_benchmark_experiment(db, request)
@@ -190,6 +191,7 @@ def compare_experiments(
     exp_a: Annotated[str, Query()],
     exp_b: Annotated[str, Query()],
     db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
 ):
     """Compare aggregate metrics between two persisted experiments."""
     rec_a = ExperimentRegistry.get_experiment(db, exp_a)

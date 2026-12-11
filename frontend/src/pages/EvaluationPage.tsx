@@ -183,9 +183,16 @@ export const EvaluationPage: React.FC = () => {
   const completedCount = experiments.filter((e) => e.status === 'COMPLETED').length;
   const failedCount = experiments.filter((e) => e.status === 'FAILED').length;
 
+  const SHORT_CONFIG_LABELS: Record<string, string> = {
+    CONFIG_A_DETERMINISTIC: 'Config A (Det.)',
+    CONFIG_B_SINGLE_AGENT_RAG: 'Config B (Single)',
+    CONFIG_C_MULTI_AGENT_RAG: 'Config C (Multi)',
+    CONFIG_D_GRAPH_MULTI_AGENT_RAG: 'Config D (Graph)',
+  };
+
   const comparisonChartData = activeExp
     ? Object.values(activeExp.aggregate_metrics).map((m) => ({
-        config: m.config_id.replace('CONFIG_', '').replace('_', ' '),
+        config: SHORT_CONFIG_LABELS[m.config_id] || m.config_id,
         NumericalAcc: Math.round((m.numerical_accuracy ?? 0) * 100),
         PathRecall: Math.round((m.graph_path_recall ?? 0) * 100),
         Citations: Math.round((m.citation_coverage ?? 0) * 100),
@@ -301,7 +308,7 @@ export const EvaluationPage: React.FC = () => {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={comparisonChartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
-                  <XAxis dataKey="config" tick={{ fill: chartTheme.axisTick, fontSize: 10 }} />
+                  <XAxis dataKey="config" interval={0} tick={{ fill: chartTheme.axisTick, fontSize: 10 }} />
                   <YAxis tick={{ fill: chartTheme.axisTick, fontSize: 11 }} unit="%" domain={[0, 100]} />
                   <Tooltip
                     contentStyle={{

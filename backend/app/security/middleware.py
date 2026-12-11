@@ -42,7 +42,7 @@ class SecurityAndObservabilityMiddleware(BaseHTTPMiddleware):
             except ValueError:
                 pass
 
-        # 2. Sliding-Window Rate Limiting (skip health probes)
+        # 2. Sliding-Window Rate Limiting (skip health readiness endpoints)
         path = request.url.path
         if not path.endswith("/health") and not path.endswith("/health/ready"):
             client_ip = request.client.host if request.client else "unknown"

@@ -30,4 +30,4 @@ python scripts/backup_restore.py backup --backup-dir backups --db nexusai.db --g
 python scripts/backup_restore.py restore backups/nexusai_backup_<timestamp>.tar.gz --db nexusai.db --graph data/knowledge_graph.json --uploads data/uploads
 ```
 
-See [DEPLOYMENT_GUIDE.md](file:///c:/Users/aksha/Downloads/NexusAI/DEPLOYMENT_GUIDE.md) for complete environment variable documentation and troubleshooting.
+See [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) for complete environment variable documentation and troubleshooting.

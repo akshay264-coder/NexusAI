@@ -1,3 +1,4 @@
+import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.app.core.config import settings
@@ -13,6 +14,13 @@ from backend.app.api.v1.scenarios import router as scenarios_router
 from backend.app.api.v1.evaluation import router as evaluation_router
 from backend.app.api.v1.jobs import router as jobs_router
 from backend.app.security.middleware import SecurityAndObservabilityMiddleware
+
+if settings.ENVIRONMENT.lower() == "production" and settings.SECRET_KEY.startswith(
+    ("nexusai-development", "replace-with")
+):
+    logging.getLogger("nexusai.security").warning(
+        "SECURITY WARNING: ENVIRONMENT=production is using a default placeholder SECRET_KEY. Set a strong 32+ char key."
+    )
 
 # Initialize database schema upon application startup
 init_db()
