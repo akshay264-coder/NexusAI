@@ -292,6 +292,8 @@ flowchart TD
   - Quantitative benchmark metrics, 9 scenario benchmarks, 3 ablation studies, persistent Experiment Registry, and Frontend Evaluation workspace.
 - [x] **Milestone 8: Docker, Hardening & Final Documentation (Phase 8)**
   - Argon2id + JWT rotation/revocation, server-side RBAC, hardened upload pipeline, Alembic migrations, persistent `BackgroundJob` + `DocumentRecord`, fail-closed LLM provider validation, structured JSON request logging, route-level React lazy code splitting, multi-stage Dockerfiles + Compose, backup/restore script, and Phase 8 security/deployment documentation.
+- [x] **Milestone 9: Final Validation, Portfolio Release & UI Verification (Phase 9)**
+  - Bootstrap administrator API + React UI setup flow (`bootstrap-status`, `nexus:auth-required`), cross-investigation PostgreSQL-safe evidence/recommendation ID deduplication, complete 22-step E2E user journey + security boundary + backup tamper tests, live headless Chrome walkthrough & real UI screenshots (`docs/screenshots/`), modular `docs/` technical specifications, `DEMO_GUIDE.md`, `docs/PROJECT_WALKTHROUGH.md`, and portfolio `README.md`.
 
 ---
 

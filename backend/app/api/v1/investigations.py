@@ -1,3 +1,4 @@
+import hashlib
 import json
 import asyncio
 from datetime import datetime, timezone
@@ -93,10 +94,15 @@ def _run_and_persist(inv_id: str, state: InvestigationState, db_bind=None):
                 inv.risk_score = fin.get("composite_financial_risk_score", 68.5)
                 inv.risk_level = fin.get("risk_level", "HIGH")
 
-                # 1. Persist Agent Tasks
+                # 1. Persist Agent Tasks (deduplicated per execution)
+                seen_task_ids = set()
                 for entry in final_state.get("agent_execution_history", []):
+                    tid = str(entry["task_id"])[:36]
+                    if tid in seen_task_ids:
+                        continue
+                    seen_task_ids.add(tid)
                     task = AgentTask(
-                        id=entry["task_id"],
+                        id=tid,
                         investigation_id=inv_id,
                         agent_name=entry["agent_name"],
                         task_description=entry["action"],
@@ -107,10 +113,16 @@ def _run_and_persist(inv_id: str, state: InvestigationState, db_bind=None):
                     )
                     db.merge(task)
 
-                # 2. Persist Evidence Items
+                # 2. Persist Evidence Items (deduplicated and investigation-scoped within VARCHAR(36))
+                seen_ev_keys = set()
                 for ev in final_state.get("evidence_references", []):
+                    raw_ev_id = str(ev["id"])
+                    if raw_ev_id in seen_ev_keys:
+                        continue
+                    seen_ev_keys.add(raw_ev_id)
+                    scoped_ev_id = "ev-" + hashlib.sha256(f"{inv_id}:{raw_ev_id}".encode("utf-8")).hexdigest()[:32]
                     db_ev = EvidenceItem(
-                        id=ev["id"],
+                        id=scoped_ev_id,
                         investigation_id=inv_id,
                         source_type=ev["source_type"],
                         source_name=ev["source_name"],
@@ -122,11 +134,17 @@ def _run_and_persist(inv_id: str, state: InvestigationState, db_bind=None):
                     )
                     db.merge(db_ev)
 
-                # 3. Persist Recommendations
+                # 3. Persist Recommendations (deduplicated within VARCHAR(36))
+                seen_rec_ids = set()
                 final_rep = final_state.get("final_report") or {}
                 for rec in final_rep.get("recommendations", []):
+                    raw_rec_id = str(rec["id"])
+                    if raw_rec_id in seen_rec_ids:
+                        continue
+                    seen_rec_ids.add(raw_rec_id)
+                    scoped_rec_id = "rec-" + hashlib.sha256(f"{inv_id}:{raw_rec_id}".encode("utf-8")).hexdigest()[:31]
                     db_rec = Recommendation(
-                        id=rec["id"],
+                        id=scoped_rec_id,
                         investigation_id=inv_id,
                         priority=rec["priority"],
                         action_title=rec["action_title"],

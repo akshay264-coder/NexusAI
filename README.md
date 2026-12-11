@@ -11,110 +11,167 @@
 
 ---
 
-## 1. Executive Summary & Problem Statement
+## 1. Project Overview
 
-Modern enterprises frequently analyze corporate financial health and supply-chain operations in operational silos. However, a localized disruption at a single Tier-1 or Tier-2 supplier cascades directly into inventory depletion, assembly stalls, revenue shortfalls, and liquidity crunches—eventually threatening debt covenants.
+**NexusAI** is an end-to-end **Multi-Agent Financial & Supply Chain Risk Intelligence Platform**. It integrates deterministic corporate financial analytics, multi-tier supplier concentration math, operational inventory bottleneck modeling, a typed **NetworkX Knowledge Graph**, evidence-grounded **RAG**, and a coordinated **LangGraph multi-agent system** inside a hardened **FastAPI + React** application.
 
-**NexusAI** bridges this critical gap. Powered by a coordinated multi-agent orchestration architecture (**LangGraph**), NexusAI pairs deterministic mathematical financial and operational engines with evidence-grounded agent reasoning to identify, trace, simulate, and mitigate cross-domain risks.
-
----
-
-## 2. Multi-Agent Architecture
-
-NexusAI deploys a **Supervisor Agent** and six specialized agents:
-
-1. **Supervisor / Orchestrator Agent**: Decomposes natural-language investigation directives, coordinates task delegation, merges findings, detects contradictions, and enforces completion criteria.
-2. **Financial Intelligence Agent**: Computes deterministic liquidity ratios (Current, Quick, Cash), Altman Z-score solvency, cash conversion cycles (DSO, DIO, DPO), and translates supply shock into dollar exposure.
-3. **Supplier Intelligence Agent**: Analyzes supplier concentration via the Herfindahl-Hirschman Index (HHI), flags single-source dependencies, audits lead-time variances, and evaluates geographic risk.
-4. **Operational Intelligence Agent**: Evaluations of safety stock buffers, daily burn rates, stockout horizons, logistics choke points, and plant capacity bottlenecks.
-5. **Scenario Simulation Agent**: Executes deterministic shock simulations (e.g., a 45-day facility halt), comparing baseline vs. stressed metrics across working capital and downtime.
-6. **Critic / Verification Agent**: Audits every factual claim against retrieved evidence, flags unsupported assertions, verifies arithmetic consistency, and assigns confidence ratings.
-7. **Intelligence Report Agent**: Synthesizes verified findings into executive summaries, prioritized mitigation matrices with human-in-the-loop (HITL) approval gates, and downloadable structured/PDF reports.
+All bundled enterprise figures, supplier profiles, inventory records, and risk memos represent clearly labeled **synthetic demonstration data** (*Apex Global Technologies*) designed for reproducible local exploration and benchmarking without paid APIs or GPUs.
 
 ---
 
-## 3. Signature Feature: Cross-Domain Risk Reasoning
+## 2. Problem Statement & Why Finance + Supply Chain
 
-NexusAI explicitly traces and explains the cascading failure path:
-$$\text{Supplier Disruption} \longrightarrow \text{Material Shortage} \longrightarrow \text{Inventory Depletion} \longrightarrow \text{Production Delay} \longrightarrow \text{Revenue Loss} \longrightarrow \text{Cash Flow Pressure} \longrightarrow \text{Covenant Breach}$$
+In most organizations, **corporate finance** (liquidity ratios, debt covenants, working capital) and **supply chain operations** (single-source exposure, inventory days-of-supply, lead times) are monitored in separate tools. In practice, physical supply chain shocks propagate straight onto the balance sheet:
 
----
-
-## 4. Repository Structure
-
-```
-NexusAI/
-├── backend/
-│   ├── alembic/             # Database schema migrations
-│   ├── app/
-│   │   ├── api/v1/          # Authenticated REST & SSE endpoints (health, auth, analytics, investigations, graph, scenarios, evaluation, jobs)
-│   │   ├── core/            # Settings, sync SQLAlchemy DB, hardened LLM provider
-│   │   ├── security/        # Argon2id hashing, JWT rotation/revocation, RBAC & middleware
-│   │   ├── services/        # Persistent BackgroundJobManager
-│   │   ├── models/          # SQLAlchemy ORM schemas
-│   │   ├── schemas/         # Pydantic validation schemas
-│   │   ├── agents/          # LangGraph multi-agent implementations
-│   │   ├── analytics/       # Deterministic financial, supplier, operational, propagation & simulation engines
-│   │   ├── graph/           # Dynamic NetworkX knowledge graph & entity resolution
-│   │   ├── rag/             # Document ingestion, hybrid retrieval & evidence tracking
-│   │   └── evaluation/      # 4-configuration benchmarking, scenario benchmarks & ablation engine
-│   ├── tests/               # Pytest unit, integration, and Phase 8 security/E2E suite
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── components/      # Dark navy UI components, AuthModal, ErrorBoundary
-│   │   ├── pages/           # 11 lazy-loaded interactive enterprise workspaces
-│   │   ├── services/        # JWT-aware API client (automatic 401 refresh) & SSE handler
-│   │   └── types/           # TypeScript interfaces
-│   ├── Dockerfile
-│   ├── nginx.conf
-│   └── package.json
-├── scripts/
-│   └── backup_restore.py    # Checksummed SQLite, graph JSON, uploads & experiment backup/restore
-├── datasets/
-│   └── synthetic/           # Realistic demonstration data (Apex Global Technologies)
-├── docs/
-│   └── architecture_and_roadmap.md
-├── DEPLOYMENT_GUIDE.md
-├── DEVELOPMENT_PROGRESS.md
-└── docker-compose.yml
+```text
+Supplier Shutdown ──▶ Component Shortage ──▶ Inventory Depletion ──▶ Assembly Downtime
+        ──▶ Revenue Exposure ──▶ Working Capital Compression ──▶ Liquidity / Covenant Pressure
 ```
 
+NexusAI automates this cross-domain reasoning chain while strictly separating **deterministic Python math** from **evidence-backed LLM explanation** and **Critic verification**.
+
 ---
 
-## 5. Quickstart & Deployment
+## 3. Core Use Cases
 
-### Prerequisites
-- Python 3.11+ and Node.js 20+ (or Docker Engine 24+ & Docker Compose v2)
+1. **Cross-Domain Risk Investigations:** Ask natural-language risk questions and observe a 7-agent LangGraph pipeline (`Supervisor`, `Financial`, `Supplier`, `Operational`, `Scenario`, `Critic`, `Report`) synthesize verified findings and citations.
+2. **Dynamic Knowledge Graph Traversal:** Trace upstream dependencies and downstream revenue/liquidity exposure paths (`SUP-001` -> `PART-MCU-88` -> `Edge Compute Gateway`).
+3. **Interactive Scenario Stress Testing:** Compare baseline vs. disrupted outcomes for supplier shutdowns, material price surges, freight inflation, demand swings (`demand_fluctuation_pct`), and alternative supplier activation.
+4. **Evidence-Grounded Document Intelligence:** Upload PDF, CSV, JSON, or TXT contracts and advisories with magic-byte validation, table-preserving chunking, and hybrid semantic + keyword retrieval.
+5. **Reproducible Multi-Architecture Benchmarking:** Empirically compare Deterministic Baseline vs. Single-Agent RAG vs. Multi-Agent RAG vs. Graph-Enhanced Multi-Agent RAG across 33 controlled cases, 9 stress scenarios, and 3 component ablations.
 
-### Option A: Local Development
+---
+
+## 4. System Architecture & Data Flow
+
+```mermaid
+flowchart TB
+    UI["React + Vite + Tailwind UI (11 Lazy Workspaces)"] -->|JWT Bearer / HttpOnly Cookie| SEC["Security Middleware (CORS, 413 Cap, Rate Limit, X-Request-ID)"]
+    SEC --> API["FastAPI v1 Endpoints (/auth, /analytics, /investigations, /documents, /graph, /scenarios, /evaluation, /jobs)"]
+
+    API --> LG["LangGraph Multi-Agent Workflow"]
+    API --> DET["Deterministic Engines (Financial, Supplier, Operational, Simulation)"]
+    API --> KG["NetworkX Knowledge Graph & Entity Resolver"]
+    API --> RAG["Document Ingestion & Hybrid Retrieval"]
+    API --> EVAL["Evaluation & Experiment Registry"]
+
+    LG --> DET
+    LG --> KG
+    LG --> RAG
+    LG --> LLM["Hardened LLM Provider (Demo / OpenAI / Anthropic / Ollama)"]
+
+    API --> DB["SQLAlchemy + Alembic (SQLite / Optional PostgreSQL)"]
+    KG --> GRAPHFILE["Persisted Graph JSON (data/knowledge_graph.json)"]
+    API --> UPLOADDIR["UUID-Isolated Uploads (data/uploads)"]
+```
+
+- **Multi-Agent Architecture:** Detailed in [docs/multi_agent_architecture.md](file:///c:/Users/aksha/Downloads/NexusAI/docs/multi_agent_architecture.md).
+- **Knowledge Graph & Propagation:** Detailed in [docs/knowledge_graph.md](file:///c:/Users/aksha/Downloads/NexusAI/docs/knowledge_graph.md).
+- **RAG & Evidence Provenance:** Detailed in [docs/rag_pipeline.md](file:///c:/Users/aksha/Downloads/NexusAI/docs/rag_pipeline.md).
+- **System Overview & Walkthrough:** [docs/architecture.md](file:///c:/Users/aksha/Downloads/NexusAI/docs/architecture.md) and [docs/PROJECT_WALKTHROUGH.md](file:///c:/Users/aksha/Downloads/NexusAI/docs/PROJECT_WALKTHROUGH.md).
+
+---
+
+## 5. Technology Stack
+
+- **Backend:** Python 3.11+, FastAPI, LangGraph, Pydantic v2, SQLAlchemy, Alembic, NetworkX, Pandas, NumPy, `pypdf`
+- **Security:** Argon2id (`argon2-cffi`), `PyJWT` (access/refresh rotation & DB JTI revocation), RBAC (`ADMIN` / `ANALYST` / `VIEWER`), Upload magic-byte & path-traversal validation
+- **Frontend:** React 18, TypeScript, Vite (route-level `React.lazy` code splitting), Tailwind CSS, Recharts, React Flow
+- **AI / Retrieval Abstraction:** Deterministic Demo Mode (`NEXUS_DEMO_MODE=true`), OpenAI-compatible, Anthropic-compatible, Ollama local provider, Qdrant vector store with local hybrid fallback
+- **Testing & Ops:** Pytest, Vitest, Dockerfiles, Docker Compose, SHA-256 checksummed `scripts/backup_restore.py`
+
+---
+
+## 6. Setup, Environment & Docker Deployment
+
+### Local Development
 ```bash
-# Backend setup
+# 1. Install backend dependencies & run migrations
 pip install -r backend/requirements.txt
 alembic upgrade head
+
+# 2. Start FastAPI backend (runs out-of-the-box in Demo Mode without paid API keys)
 uvicorn backend.app.main:app --reload --port 8000
 
-# Frontend setup (new terminal)
+# 3. Build & run React frontend (separate terminal)
 cd frontend
 npm ci
 npm run build
 npm run dev
 ```
-Backend API docs: `http://localhost:8000/docs` | Frontend UI: `http://localhost:3000`
+Open **`http://localhost:3000`** -> click **Sign In / Setup** to register the initial **ADMIN** administrator and start exploring via [DEMO_GUIDE.md](file:///c:/Users/aksha/Downloads/NexusAI/DEMO_GUIDE.md).
 
-### Option B: Docker Compose
-```bash
-cp .env.example .env
-# Generate and set SECRET_KEY inside .env before running
-docker compose up -d --build
-```
-See [DEPLOYMENT_GUIDE.md](file:///c:/Users/aksha/Downloads/NexusAI/DEPLOYMENT_GUIDE.md) for PostgreSQL profile instructions, first-user `ADMIN` bootstrap authentication, health probes, and checksummed backup/recovery commands.
+### Environment Configuration
+Copy `.env.example` to `.env` before customizing `SECRET_KEY`, `DATABASE_URL`, `ALLOWED_ORIGINS`, `COOKIE_SECURE`, or optional external LLM credentials (`DEFAULT_LLM_PROVIDER`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OLLAMA_BASE_URL`). Keep `ALLOW_LIVE_FALLBACK_TO_DEMO=false` in live environments so provider errors fail closed.
+
+### Docker Deployment
+Multi-stage containers (`backend/Dockerfile`, `frontend/Dockerfile` + `frontend/nginx.conf`) and `docker-compose.yml` (with persistent volumes and opt-in `postgres` profile) are documented in [DEPLOYMENT_GUIDE.md](file:///c:/Users/aksha/Downloads/NexusAI/DEPLOYMENT_GUIDE.md) and [docs/deployment.md](file:///c:/Users/aksha/Downloads/NexusAI/docs/deployment.md). *(Note: Compose YAML syntax was verified; live Docker/PostgreSQL execution was not performed in this Windows workspace where Docker/psql binaries are absent.)*
 
 ---
 
-## 6. Development Milestones
+## 7. API Endpoints Summary
 
-- [Phase 1–8 Progress Log](file:///c:/Users/aksha/Downloads/NexusAI/DEVELOPMENT_PROGRESS.md)
-- [Phase 8 Security Report](file:///c:/Users/aksha/Downloads/NexusAI/PHASE_8_SECURITY_REPORT.md)
-- [Phase 8 Final Report](file:///c:/Users/aksha/Downloads/NexusAI/PHASE_8_FINAL_REPORT.md)
+Interactive OpenAPI docs are available at `http://localhost:8000/docs`. Major endpoint groups under `/api/v1`:
+- `/auth/*`: `bootstrap-status`, `register`, `login`, `refresh`, `logout`, `me`, `PATCH /users/{id}/role`
+- `/analytics/*`: `financial`, `suppliers`, `operational`, `simulation`, `propagation`, `datasets/default`
+- `/investigations/*`: create, list, run, status, agents, results, SSE `/stream`
+- `/documents/*` & `/retrieval/search`, `/evidence/{investigation_id}`, `/connectors/*`
+- `/graph/*` (`topology`, `statistics`, `nodes/{id}`, `trace/{id}`, `build`, `resolve`, `subgraph`) & `/scenarios/*` (`run`, `compare`, `history/{id}`)
+- `/evaluation/*` (`datasets`, `cases`, `run`, `experiments`, `scenarios/run`, `ablations/run`) & `/jobs/*`
+
+---
+
+## 8. Evaluation Methodology & Measured Benchmark Results
+
+All benchmark evaluations compare 4 controlled configurations across **33 synthetic enterprise cases** (`nexus_benchmark_v1`, `NEXUS_DEMO_MODE=true`). Full details: [docs/evaluation_methodology.md](file:///c:/Users/aksha/Downloads/NexusAI/docs/evaluation_methodology.md) and [PHASE_7_EVALUATION_REPORT.md](file:///c:/Users/aksha/Downloads/NexusAI/PHASE_7_EVALUATION_REPORT.md).
+
+| Configuration | Completion | Numerical Acc | Retrieval R@3 | Path Recall | Citation Cov | Contradiction Det | Avg Latency (ms) | Overall |
+|---|---|---|---|---|---|---|---|---|
+| `CONFIG_A_DETERMINISTIC` | 1.00 | 1.0000 | 0.0000 | N/A | 0.0000 | N/A | 1.04 | **0.4800** |
+| `CONFIG_B_SINGLE_AGENT_RAG` | 1.00 | 0.0000 | 1.0000 | 0.0000 | 1.0000 | 0.0000 | 0.68 | **0.3586** |
+| `CONFIG_C_MULTI_AGENT_RAG` | 1.00 | 0.8214 | 1.0000 | 0.0000 | 1.0000 | 0.5000 | 11.37 | **0.8506** |
+| `CONFIG_D_GRAPH_MULTI_AGENT_RAG` | 1.00 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 14.96 | **0.9668** |
+
+*Important Disclosure:* Above benchmark scores reflect controlled deterministic demo-mode runs on synthetic fixtures; live paid OpenAI/Anthropic/Ollama trials were **not executed** because live API credentials are absent in this environment.
+
+---
+
+## 9. Security Capabilities
+
+Documented in [docs/security.md](file:///c:/Users/aksha/Downloads/NexusAI/docs/security.md) and validated in [PHASE_9_SECURITY_VALIDATION.md](file:///c:/Users/aksha/Downloads/NexusAI/PHASE_9_SECURITY_VALIDATION.md): Argon2id password hashing, JWT refresh rotation & database JTI revocation, first-user bootstrap `ADMIN` + mass-assignment guard (`403`), server-side RBAC across `ADMIN`/`ANALYST`/`VIEWER`, magic-byte PDF/JSON/null-byte upload validation with UUID isolation, security headers, 26 MB payload limit (`413`), sliding-window IP rate limiting (`429`), strict CORS, and SHA-256 verified backups.
+
+---
+
+## 10. Screenshots
+
+*Captured from a live local Chrome session driving the running FastAPI backend (`127.0.0.1:8000`) and React frontend (`127.0.0.1:3000`) in Demo Mode:*
+
+### Overview Command Dashboard
+![NexusAI Overview](docs/screenshots/overview.png)
+
+### Multi-Agent Investigation Workspace
+![NexusAI Investigations](docs/screenshots/investigations.png)
+
+### Dynamic Knowledge Graph Explorer & Trace
+![NexusAI Knowledge Graph](docs/screenshots/knowledge_graph.png)
+
+### Scenario Simulation Lab (Baseline vs. Stressed)
+![NexusAI Scenario Lab](docs/screenshots/scenario_lab.png)
+
+### Evaluation & Benchmarking Dashboard
+![NexusAI Evaluation](docs/screenshots/evaluation.png)
+
+---
+
+## 11. Known Limitations & Future Improvements
+
+- **Unexecuted Live Runtimes:** Docker Compose execution (`docker` binary unavailable), live PostgreSQL integration (`psycopg2`/server unavailable), and stochastic live external LLM trials (`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`ollama` unavailable) were not executed locally.
+- **Synthetic Data Scope:** Preloaded enterprise datasets and benchmark cases are synthetic and must not be mistaken for real corporate filings.
+- **Future Work:** Run repeated (`N >= 5`) stochastic evaluations on hosted frontier and local Ollama models, back in-process rate limiting with Redis for multi-worker horizontal scaling, and expand connector adapters to authenticated live SEC/trade feeds.
+
+---
+
+## 12. License & Milestones
+
+Released under the [MIT License](file:///c:/Users/aksha/Downloads/NexusAI/LICENSE).
+Track project history in [DEVELOPMENT_PROGRESS.md](file:///c:/Users/aksha/Downloads/NexusAI/DEVELOPMENT_PROGRESS.md) and [PHASE_9_FINAL_REPORT.md](file:///c:/Users/aksha/Downloads/NexusAI/PHASE_9_FINAL_REPORT.md).

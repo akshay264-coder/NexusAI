@@ -1,0 +1,12 @@
+SYNTHETIC DEMONSTRATION DOCUMENT — NOT REAL CORPORATE DATA
+Document Classification: Supplier Risk & Continuity Advisory
+Subject: Apex Global Technologies — Tier-1 Foundry Concentration Risk (SUP-001)
+
+1. Executive Risk Summary
+Pacific Silicon Foundry (SUP-001, Hsinchu, Taiwan) supplies 100% of Edge AI Microcontroller 5nm ASICs (PART-MCU-88) used in Apex Global Technologies' flagship Edge Compute Gateway systems. Current contractual lead time is 45 days with zero pre-qualified secondary foundry on active wafer allocation.
+
+2. Operational Buffer & Inventory Exposure
+Current safety stock and on-hand inventory for PART-MCU-88 provides approximately 30 days of production coverage at baseline demand (750 units/day). Any unplanned facility shutdown or port disruption exceeding 30 days depletes buffers completely, creating immediate assembly downtime.
+
+3. Financial & Liquidity Linkages
+A 15-day unmitigated assembly halt exposes $18.75M+ in quarterly shipment revenue and compresses gross margin due to fixed manufacturing overhead absorption and emergency spot-procurement premiums (+22% to +25% cost uplift for expedited wafer capacity). Extended cash conversion cycle (DIO + DSO elongation) risks tightening working capital buffers against existing revolving credit covenants.

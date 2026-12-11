@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Lock, X } from 'lucide-react';
 import { api } from '../../services/api';
 
@@ -21,9 +21,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'ANALYST' | 'VIEWER'>('ANALYST');
+  const [role, setRole] = useState<'ADMIN' | 'ANALYST' | 'VIEWER'>('ANALYST');
+  const [needsBootstrap, setNeedsBootstrap] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof api.fetchBootstrapStatus !== 'function') return;
+    api
+      .fetchBootstrapStatus()
+      .then((res) => {
+        setNeedsBootstrap(Boolean(res?.needs_bootstrap));
+        if (res?.needs_bootstrap) {
+          setMode('register');
+          setRole('ADMIN');
+        }
+      })
+      .catch(() => {
+        setNeedsBootstrap(false);
+      });
+  }, [open]);
 
   if (!open) return null;
 
@@ -57,6 +74,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {needsBootstrap && mode === 'register' && (
+          <div className="p-2.5 rounded-lg bg-sky-950/40 border border-sky-500/40 text-xs text-sky-200">
+            First-time setup detected: your initial registered account will bootstrap workspace <strong>ADMIN</strong> privileges.
+          </div>
+        )}
 
         {error && (
           <div className="p-2.5 rounded-lg bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200">
@@ -110,9 +133,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
               <select
                 id="auth-role"
                 value={role}
-                onChange={(e) => setRole(e.target.value as 'ANALYST' | 'VIEWER')}
+                onChange={(e) => setRole(e.target.value as 'ADMIN' | 'ANALYST' | 'VIEWER')}
                 className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-white"
               >
+                {needsBootstrap && (
+                  <option value="ADMIN">ADMIN (Initial Workspace Administrator)</option>
+                )}
                 <option value="ANALYST">ANALYST (Investigations, Scenarios, Evaluations)</option>
                 <option value="VIEWER">VIEWER (Read-Only Dashboards)</option>
               </select>

@@ -52,6 +52,12 @@ class AuthTokenResponse(BaseModel):
     user: dict
 
 
+@router.get("/bootstrap-status")
+def get_bootstrap_status(db: Session = Depends(get_db)):
+    """Report whether the system awaits first-time administrator registration."""
+    return {"needs_bootstrap": db.query(User).count() == 0}
+
+
 @router.post("/register", status_code=201)
 def register_user(payload: UserRegisterRequest, db: Session = Depends(get_db)):
     """Register a user with Argon2id password hashing and mass-assignment protection."""

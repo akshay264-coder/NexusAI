@@ -96,6 +96,9 @@ async function request<T>(path: string, init?: RequestInit, retryOn401 = true): 
     if (refreshed) {
       return request<T>(path, init, false);
     }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('nexus:auth-required'));
+    }
   }
 
   if (!res.ok) {
@@ -293,6 +296,9 @@ export const api = {
     request<AblationComparisonItem[]>('/evaluation/ablations/run', { method: 'POST' }),
 
   // Authentication & RBAC
+  fetchBootstrapStatus: (): Promise<{ needs_bootstrap: boolean }> =>
+    request<{ needs_bootstrap: boolean }>('/auth/bootstrap-status', undefined, false),
+
   register: (payload: {
     email: string;
     full_name: string;

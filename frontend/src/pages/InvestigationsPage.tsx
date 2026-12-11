@@ -89,7 +89,9 @@ export const InvestigationsPage: React.FC = () => {
       return;
     }
     setStreamState('streaming');
-    const es = new EventSource(`${API_BASE}/investigations/${encodeURIComponent(id)}/stream`);
+    const es = new EventSource(`${API_BASE}/investigations/${encodeURIComponent(id)}/stream`, {
+      withCredentials: true,
+    });
     esRef.current = es;
 
     es.onmessage = async (msg) => {
@@ -361,8 +363,8 @@ export const InvestigationsPage: React.FC = () => {
                 Evidence Citations ({results.evidence_references?.length ?? 0})
               </div>
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                {(results.evidence_references || []).map((ev) => (
-                  <div key={ev.id} className="p-2.5 rounded bg-[#0B0F17] border border-[#1F2937] text-[11px]">
+                {(results.evidence_references || []).map((ev, idx) => (
+                  <div key={`${ev.id}-${idx}`} className="p-2.5 rounded bg-[#0B0F17] border border-[#1F2937] text-[11px]">
                     <div className="flex items-center justify-between text-sky-400 font-mono">
                       <span>{ev.source_name}</span>
                       <span>Confidence: {Math.round(ev.confidence_score * 100)}%</span>

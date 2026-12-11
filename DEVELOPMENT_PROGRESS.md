@@ -183,3 +183,14 @@
 - [x] **Container Deployment & Guides** (`backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`, `.dockerignore`, `.env.example`, `DEPLOYMENT_GUIDE.md`): Multi-stage Dockerfiles, internal network, persistent volumes, and compose configuration (YAML validated via PyYAML; Docker daemon not installed in local Windows workspace).
 - [x] **Phase 8 Verification:** Backend **58 / 58 Pytest passed**, Frontend **7 / 7 Vitest passed**, `tsc && vite build` passed (0 TypeScript errors), secret scan clean.
 - [x] Phase 8 signed off.
+
+### Phase 9: Final Validation, Deployment & Portfolio Release (Completed)
+- [x] **Final Repository Audit** (`PHASE_9_AUDIT.md`): Checked Git state, environment runtime availability (Docker, PostgreSQL, live LLM keys absent locally), and uncovered first-user bootstrap UX & multi-agent evidence deduplication defects.
+- [x] **Genuine Bug Fixes Discovered During Journey Testing:**
+  - Added `GET /api/v1/auth/bootstrap-status` (`backend/app/api/v1/auth.py`), first-admin UI bootstrap flow (`AuthModal.tsx`), `nexus:auth-required` banner & auto-reload on sign-in (`App.tsx`, `api.ts`), and `{ withCredentials: true }` on SSE streams (`InvestigationsPage.tsx`).
+  - Fixed `UNIQUE constraint failed: evidence_items.id` crash (`investigations.py`) when multiple agents cited the same uploaded document chunk by deduplicating and hashing `(investigation_id, raw_id)` within `VARCHAR(36)`, and eliminated React duplicate-key warning in `InvestigationsPage.tsx`.
+- [x] **22-Step User Journey, Security Boundary & Backup Tamper Validation** (`backend/tests/test_phase9_release.py`, `PHASE_9_SECURITY_VALIDATION.md`): Verified end-to-end authenticated user journey, SQLi parameterization, CORS origin restrictions, 413 payload caps, 429 rate limiting, and SHA-256 backup tamper rejection (`ValueError`).
+- [x] **Live Browser UI/UX Verification & Real Screenshots (`docs/screenshots/`):** Executed live local Uvicorn (`127.0.0.1:8000`) + Vite (`127.0.0.1:3000`) walkthrough in headless Chrome (`overview.png`, `investigations.png`, `knowledge_graph.png`, `scenario_lab.png`, `evaluation.png`).
+- [x] **Portfolio Documentation & Walkthrough:** Upgraded `README.md`, authored `docs/architecture.md`, `docs/multi_agent_architecture.md`, `docs/knowledge_graph.md`, `docs/rag_pipeline.md`, `docs/evaluation_methodology.md`, `docs/security.md`, `docs/deployment.md`, `docs/PROJECT_WALKTHROUGH.md`, `DEMO_GUIDE.md`, `datasets/synthetic/supplier_risk_memo.txt`, and `PHASE_9_FINAL_REPORT.md`.
+- [x] **Final Verification:** Backend **61 / 61 Pytest passed**, Frontend **7 / 7 Vitest passed**, `tsc && vite build` passed (`0` TS errors, 2214 modules), secret scan clean.
+- [x] Phase 9 signed off.

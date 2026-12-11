@@ -28,6 +28,8 @@ export const App: React.FC = () => {
   const [backendOnline, setBackendOnline] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [sessionVersion, setSessionVersion] = useState(0);
 
   useEffect(() => {
     api
@@ -43,9 +45,16 @@ export const App: React.FC = () => {
     if (getStoredAccessToken() && typeof api.fetchMe === 'function') {
       api
         .fetchMe()
-        .then((u) => setUser(u as AuthUser))
+        .then((u) => {
+          setUser(u as AuthUser);
+          setAuthRequired(false);
+        })
         .catch(() => setUser(null));
     }
+
+    const onAuthRequired = () => setAuthRequired(true);
+    window.addEventListener('nexus:auth-required', onAuthRequired);
+    return () => window.removeEventListener('nexus:auth-required', onAuthRequired);
   }, []);
 
   const handleLogout = async () => {
@@ -53,6 +62,13 @@ export const App: React.FC = () => {
       await api.logout();
     }
     setUser(null);
+    setSessionVersion((v) => v + 1);
+  };
+
+  const handleAuthenticated = (authUser: AuthUser) => {
+    setUser(authUser);
+    setAuthRequired(false);
+    setSessionVersion((v) => v + 1);
   };
 
   const activeTitle = NAV_ITEMS.find((i) => i.id === activeTab)?.label || 'NexusAI';
@@ -86,7 +102,21 @@ export const App: React.FC = () => {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
-          <ErrorBoundary>
+          {authRequired && !user && (
+            <div className="mb-5 rounded-xl bg-amber-950/30 border border-amber-500/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-amber-100">
+                <strong className="font-semibold text-white">Authentication Required:</strong> Sign in (or register the initial workspace administrator) to query protected NexusAI endpoints.
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
+              >
+                Sign In / Setup
+              </button>
+            </div>
+          )}
+          <ErrorBoundary key={`${activeTab}-${sessionVersion}`}>
             <Suspense fallback={<LoadingState message={`Loading ${activeTitle}...`} />}>
               {activeTab === 'overview' && <OverviewPage onNavigate={setActiveTab} />}
               {activeTab === 'investigations' && <InvestigationsPage />}
@@ -107,7 +137,7 @@ export const App: React.FC = () => {
       <AuthModal
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
-        onAuthenticated={(u) => setUser(u)}
+        onAuthenticated={handleAuthenticated}
       />
     </div>
   );
