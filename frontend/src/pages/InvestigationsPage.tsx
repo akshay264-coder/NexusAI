@@ -1,27 +1,55 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw, Sparkles, ShieldCheck } from 'lucide-react';
 import { API_BASE, api } from '../services/api';
 import { Investigation, InvestigationResults, SseAgentEvent } from '../types';
 import {
+  AlertBanner,
+  Button,
   Card,
   EmptyState,
   ErrorBanner,
+  Input,
   LoadingState,
+  Select,
   StatusBadge,
+  Tabs,
   formatCurrency,
+  useToast,
 } from '../components/common/UI';
 
 const AGENT_PIPELINE = [
-  { key: 'supervisor_agent', label: 'Supervisor' },
-  { key: 'financial_agent', label: 'Financial Agent' },
-  { key: 'supplier_agent', label: 'Supplier Agent' },
-  { key: 'operational_agent', label: 'Operational Agent' },
-  { key: 'scenario_agent', label: 'Scenario Agent' },
-  { key: 'critic_agent', label: 'Critic Agent' },
-  { key: 'report_agent', label: 'Report Agent' },
+  { key: 'supervisor_agent', label: 'Supervisor Orchestrator', desc: 'Decomposes objective & delegates tasks' },
+  { key: 'financial_agent', label: 'Financial Intelligence Agent', desc: 'Liquidity, Z-Score & dollar exposure math' },
+  { key: 'supplier_agent', label: 'Supplier Intelligence Agent', desc: 'HHI concentration & single-source audit' },
+  { key: 'operational_agent', label: 'Operational Intelligence Agent', desc: 'Days of supply & bottleneck horizons' },
+  { key: 'scenario_agent', label: 'Scenario Simulation Agent', desc: 'Baseline vs. disrupted stress testing' },
+  { key: 'critic_agent', label: 'Critic & Verification Agent', desc: 'Citation check & contradiction detection' },
+  { key: 'report_agent', label: 'Intelligence Report Agent', desc: 'Verified executive synthesis & actions' },
+];
+
+const SUGGESTED_QUESTIONS = [
+  {
+    label: '45-Day Taiwan Foundry Shutdown',
+    question: 'What happens to our financial position if our main semiconductor supplier stops deliveries for 45 days?',
+    supplierId: 'SUP-001',
+    days: 45,
+  },
+  {
+    label: 'Single-Source Battery Exposure',
+    question: 'Assess operational downtime and working capital exposure if Dongguan Lithium Cell halts deliveries for 30 days.',
+    supplierId: 'SUP-005',
+    days: 30,
+  },
+  {
+    label: 'Optics Lead-Time Shock',
+    question: 'Evaluate revenue and safety stock impact if Kyoto Precision Optics experiences a 25-day port delay.',
+    supplierId: 'SUP-002',
+    days: 25,
+  },
 ];
 
 export const InvestigationsPage: React.FC = () => {
+  const { pushToast } = useToast();
   const [question, setQuestion] = useState(
     'What happens to our financial position if our main semiconductor supplier stops deliveries for 30 days?'
   );
@@ -33,6 +61,7 @@ export const InvestigationsPage: React.FC = () => {
   const [results, setResults] = useState<InvestigationResults | null>(null);
   const [running, setRunning] = useState(false);
   const [streamState, setStreamState] = useState<'idle' | 'streaming' | 'interrupted' | 'completed'>('idle');
+  const [resultTab, setResultTab] = useState<'summary' | 'evidence' | 'assumptions'>('summary');
   const [error, setError] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(true);
   const esRef = useRef<EventSource | null>(null);
@@ -103,6 +132,7 @@ export const InvestigationsPage: React.FC = () => {
           setRunning(false);
           const finalRes = await api.fetchInvestigationResults(id);
           setResults(finalRes);
+          pushToast('Multi-agent investigation completed and verified.', 'success');
           loadList();
         } else if (parsed.agent) {
           setEvents((prev) => {
@@ -113,7 +143,7 @@ export const InvestigationsPage: React.FC = () => {
           });
         }
       } catch {
-        // ignore malformed chunk
+        // ignore malformed SSE packet
       }
     };
 
@@ -121,7 +151,6 @@ export const InvestigationsPage: React.FC = () => {
       es.close();
       setStreamState('interrupted');
       setRunning(false);
-      // Fallback: fetch latest results directly
       try {
         const res = await api.fetchInvestigationResults(id);
         setResults(res);
@@ -162,6 +191,10 @@ export const InvestigationsPage: React.FC = () => {
     }
   };
 
+  const completedStages = AGENT_PIPELINE.filter(
+    (st) => [...events].reverse().find((e) => e.agent === st.key)?.status === 'COMPLETED'
+  ).length;
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {error && <ErrorBanner message={error} />}
@@ -169,97 +202,113 @@ export const InvestigationsPage: React.FC = () => {
       {/* Launch Form */}
       <Card
         title="Launch Multi-Agent Risk Investigation"
-        subtitle="Coordinate Supervisor, Financial, Supplier, Operational, Scenario, Critic, and Report agents."
+        subtitle="Coordinate Supervisor, Financial, Supplier, Operational, Scenario, Critic verification, and Report synthesis."
       >
         <form onSubmit={handleLaunch} className="space-y-4">
-          <div>
-            <label htmlFor="inv-question" className="block text-xs font-medium text-slate-300 mb-1.5">
-              Business Risk Question
-            </label>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="inv-question" className="text-xs font-semibold text-nexus-text">
+                Business Risk Question
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-nexus-muted inline-flex items-center gap-1">
+                  <Sparkles className="h-3 w-3 text-nexus-accent" /> Suggested:
+                </span>
+                {SUGGESTED_QUESTIONS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setQuestion(preset.question);
+                      setSupplierId(preset.supplierId);
+                      setDurationDays(preset.days);
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-nexus-elevated hover:bg-nexus-hover border border-nexus-border text-[11px] text-nexus-text transition-colors"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <textarea
               id="inv-question"
               rows={2}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] p-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
-              placeholder="Ask a cross-domain financial & supply chain question..."
+              className="w-full rounded-lg bg-nexus-elevated border border-nexus-border p-3 text-xs sm:text-sm text-nexus-text placeholder:text-nexus-muted focus:outline-none focus:border-nexus-accent transition-colors"
+              placeholder="Ask a cross-domain financial & supply chain risk question..."
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
             <div>
-              <label htmlFor="inv-supplier" className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label htmlFor="inv-supplier" className="block text-xs font-medium text-nexus-muted mb-1.5">
                 Primary Supplier Scope
               </label>
-              <select
+              <Select
                 id="inv-supplier"
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-xs text-white"
               >
                 <option value="SUP-001">SUP-001 — Pacific Silicon Foundry (Taiwan)</option>
                 <option value="SUP-002">SUP-002 — Kyoto Precision Optics (Japan)</option>
                 <option value="SUP-003">SUP-003 — Shenzhen High-Density PCB (China)</option>
                 <option value="SUP-004">SUP-004 — Rheinland Advanced Polymers (Germany)</option>
                 <option value="SUP-005">SUP-005 — Dongguan Lithium Cell (China)</option>
-              </select>
+              </Select>
             </div>
 
             <div>
-              <label htmlFor="inv-duration" className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label htmlFor="inv-duration" className="block text-xs font-medium text-nexus-muted mb-1.5">
                 Disruption Duration (Days)
               </label>
-              <input
+              <Input
                 id="inv-duration"
                 type="number"
                 min={1}
                 max={365}
                 value={durationDays}
                 onChange={(e) => setDurationDays(Number(e.target.value) || 30)}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-xs text-white"
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={running}
-              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition"
-            >
-              <Play className="h-3.5 w-3.5" />
+            <Button type="submit" loading={running} className="w-full py-2.5">
+              {!running && <Play className="h-3.5 w-3.5" />}
               {running ? 'Running Multi-Agent Workflow...' : 'Start Investigation'}
-            </button>
+            </Button>
           </div>
         </form>
       </Card>
 
       {/* Main Split: History + Timeline/Findings */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Left: Saved Investigations */}
-        <Card title="Investigations History" subtitle="Select any investigation to inspect findings">
+        <Card title="Investigations History" subtitle="Select any run to inspect findings & provenance">
           {loadingList ? (
             <LoadingState message="Loading investigations..." />
           ) : investigations.length === 0 ? (
-            <EmptyState title="No Investigations" description="Start a new investigation above." />
+            <EmptyState title="No Investigations" description="Launch an investigation above to begin." />
           ) : (
-            <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
               {investigations.map((inv) => (
                 <button
                   key={inv.id}
                   type="button"
                   onClick={() => selectInvestigation(inv.id)}
-                  className={`w-full text-left p-3 rounded-lg border transition ${
+                  className={`w-full text-left p-3 rounded-lg border transition-colors ${
                     selectedId === inv.id
-                      ? 'bg-blue-600/15 border-blue-500/40'
-                      : 'bg-[#0B0F17] border-[#1F2937] hover:border-slate-700'
+                      ? 'bg-[var(--accent-soft)] border-[var(--accent-soft-border)]'
+                      : 'bg-nexus-elevated border-nexus-border hover:bg-nexus-hover'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-white truncate">{inv.title}</span>
+                    <span className="text-xs font-semibold text-nexus-text truncate">{inv.title}</span>
                     <StatusBadge status={inv.status} />
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-1 flex justify-between">
-                    <span>{inv.target_entity}</span>
-                    <span className="font-mono">{new Date(inv.created_at).toLocaleDateString()}</span>
+                  <div className="text-[11px] text-nexus-muted mt-1 flex justify-between gap-2">
+                    <span className="truncate">{inv.target_entity}</span>
+                    <span className="font-mono tabular-nums shrink-0">
+                      {new Date(inv.created_at).toLocaleDateString()}
+                    </span>
                   </div>
                 </button>
               ))}
@@ -267,62 +316,63 @@ export const InvestigationsPage: React.FC = () => {
           )}
         </Card>
 
-        {/* Right: Agent Timeline & Findings */}
-        <div className="xl:col-span-2 space-y-6">
+        <div className="xl:col-span-2 space-y-6 min-w-0">
           <Card
             title="Agent Execution Timeline"
             subtitle={
               streamState === 'streaming'
-                ? 'Receiving real-time SSE agent events...'
+                ? `Streaming real-time LangGraph progress (${completedStages}/${AGENT_PIPELINE.length} completed)...`
                 : streamState === 'interrupted'
-                ? 'Stream interrupted — displaying latest persisted state.'
-                : 'Coordinated LangGraph execution sequence'
+                ? 'SSE stream closed early — showing latest persisted state.'
+                : `${completedStages} of ${AGENT_PIPELINE.length} specialist stages completed`
             }
             action={
               selectedId && (
-                <button
-                  type="button"
-                  onClick={() => selectInvestigation(selectedId)}
-                  className="text-xs text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
-                >
-                  <RefreshCw className="h-3 w-3" /> Refresh
-                </button>
+                <Button variant="ghost" size="sm" onClick={() => selectInvestigation(selectedId)}>
+                  <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                </Button>
               )
             }
           >
             {streamState === 'interrupted' && (
-              <div className="mb-3 p-2.5 rounded-lg bg-amber-950/30 border border-amber-500/30 text-xs text-amber-200 flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-400" />
-                SSE connection closed early. Showing persisted findings; click Refresh to poll latest status.
+              <div className="mb-3">
+                <AlertBanner tone="warning">
+                  SSE stream closed early. Displaying persisted database findings; click Refresh to poll status.
+                </AlertBanner>
               </div>
             )}
 
             <div className="space-y-2.5">
-              {AGENT_PIPELINE.map((stage) => {
+              {AGENT_PIPELINE.map((stage, idx) => {
                 const evt = [...events].reverse().find((e) => e.agent === stage.key);
                 const isDone = evt?.status === 'COMPLETED';
                 return (
                   <div
                     key={stage.key}
-                    className="p-3 rounded-lg bg-[#0B0F17] border border-[#1F2937] flex items-start justify-between gap-3"
+                    className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border flex items-start justify-between gap-3"
                   >
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="mt-0.5">
+                      <div className="mt-0.5 shrink-0">
                         {isDone ? (
-                          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                          <CheckCircle2 className="h-4 w-4 text-[var(--status-positive)]" />
                         ) : evt ? (
-                          <Bot className="h-4 w-4 text-sky-400 animate-pulse" />
+                          <Bot className="h-4 w-4 text-nexus-accent animate-pulse" />
                         ) : (
-                          <Clock className="h-4 w-4 text-slate-600" />
+                          <Clock className="h-4 w-4 text-nexus-muted" />
                         )}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-white">{stage.label}</div>
-                        <div className="text-[11px] text-slate-400">
-                          {evt?.action || 'Waiting for supervisor delegation'}
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-mono text-nexus-muted">0{idx + 1}</span>
+                          <span className="text-xs font-semibold text-nexus-text">{stage.label}</span>
+                        </div>
+                        <div className="text-[11px] text-nexus-muted mt-0.5">
+                          {evt?.action || stage.desc}
                         </div>
                         {evt?.output && (
-                          <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">{evt.output}</p>
+                          <p className="text-[11px] text-nexus-text mt-1.5 leading-relaxed bg-nexus-surface p-2 rounded border border-nexus-border">
+                            {evt.output}
+                          </p>
                         )}
                       </div>
                     </div>
@@ -337,42 +387,80 @@ export const InvestigationsPage: React.FC = () => {
 
           {results?.final_report && (
             <Card
-              title="Verified Executive Summary & Recommendations"
-              subtitle={`Report ${results.final_report.report_id} • Verification: ${results.final_report.verification_status}`}
+              title="Verified Investigation Brief"
+              subtitle={`Report ${results.final_report.report_id} • Critic Status: ${results.final_report.verification_status}`}
+              action={
+                <Tabs
+                  activeId={resultTab}
+                  onChange={(id) => setResultTab(id as typeof resultTab)}
+                  items={[
+                    { id: 'summary', label: 'Summary & Actions', count: results.final_report.recommendations.length },
+                    { id: 'evidence', label: 'Evidence Citations', count: results.evidence_references?.length ?? 0 },
+                    { id: 'assumptions', label: 'Assumptions' },
+                  ]}
+                />
+              }
             >
-              <p className="text-xs text-slate-200 leading-relaxed mb-4">
-                {results.final_report.executive_summary}
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4 text-xs">
-                {results.final_report.recommendations.map((rec) => (
-                  <div key={rec.id} className="p-3 rounded-lg bg-[#0B0F17] border border-[#1F2937] space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <StatusBadge status={rec.priority} />
-                      {rec.estimated_cost_usd !== undefined && (
-                        <span className="font-mono text-slate-400">{formatCurrency(rec.estimated_cost_usd, true)}</span>
-                      )}
-                    </div>
-                    <div className="font-semibold text-white">{rec.action_title}</div>
-                    <p className="text-slate-400 text-[11px]">{rec.action_details}</p>
+              {resultTab === 'summary' && (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-lg bg-nexus-elevated border border-nexus-border text-xs sm:text-[13px] text-nexus-text leading-relaxed">
+                    {results.final_report.executive_summary}
                   </div>
-                ))}
-              </div>
 
-              <div className="text-xs font-medium text-slate-400 mb-2">
-                Evidence Citations ({results.evidence_references?.length ?? 0})
-              </div>
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                {(results.evidence_references || []).map((ev, idx) => (
-                  <div key={`${ev.id}-${idx}`} className="p-2.5 rounded bg-[#0B0F17] border border-[#1F2937] text-[11px]">
-                    <div className="flex items-center justify-between text-sky-400 font-mono">
-                      <span>{ev.source_name}</span>
-                      <span>Confidence: {Math.round(ev.confidence_score * 100)}%</span>
+                  <div>
+                    <h4 className="text-xs font-semibold text-nexus-text mb-2.5 flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[var(--status-positive)]" />
+                      Recommended Mitigations
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      {results.final_report.recommendations.map((rec) => (
+                        <div key={rec.id} className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <StatusBadge status={rec.priority} />
+                            {rec.estimated_cost_usd !== undefined && (
+                              <span className="font-mono text-nexus-muted tabular-nums">
+                                {formatCurrency(rec.estimated_cost_usd, true)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-semibold text-nexus-text">{rec.action_title}</div>
+                          <p className="text-nexus-muted text-[11px] leading-relaxed">{rec.action_details}</p>
+                        </div>
+                      ))}
                     </div>
-                    <p className="text-slate-300 mt-1">{ev.extracted_text}</p>
                   </div>
-                ))}
-              </div>
+                </div>
+              )}
+
+              {resultTab === 'evidence' && (
+                <div className="space-y-2 max-h-80 overflow-y-auto">
+                  {(results.evidence_references || []).map((ev, idx) => (
+                    <div key={`${ev.id}-${idx}`} className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border text-xs">
+                      <div className="flex items-center justify-between gap-2 text-nexus-accent font-mono text-[11px]">
+                        <span className="truncate">{ev.source_name}</span>
+                        <span className="tabular-nums shrink-0">Confidence: {Math.round(ev.confidence_score * 100)}%</span>
+                      </div>
+                      <p className="text-nexus-text mt-1 leading-relaxed">{ev.extracted_text}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {resultTab === 'assumptions' && (
+                <div className="p-4 rounded-lg bg-nexus-elevated border border-nexus-border space-y-2 text-xs">
+                  <div className="font-semibold text-nexus-text">Disclosed Modeling Assumptions &amp; Missing Inputs</div>
+                  <p className="text-nexus-muted leading-relaxed">
+                    {results.final_report.epistemic_breakdown?.assumptions?.join(' ') ||
+                      'Standard deterministic baseline from synthetic corporate records.'}
+                  </p>
+                  {(results.final_report.epistemic_breakdown?.missing_inputs?.length ?? 0) > 0 && (
+                    <div className="text-[var(--status-warning)] flex items-center gap-1.5 pt-1">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      Missing Inputs: {results.final_report.epistemic_breakdown?.missing_inputs.join(', ')}
+                    </div>
+                  )}
+                </div>
+              )}
             </Card>
           )}
         </div>

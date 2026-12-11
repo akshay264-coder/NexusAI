@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Lock, X } from 'lucide-react';
 import { api } from '../../services/api';
+import { Button, Input, Select } from '../common/UI';
 
 export interface AuthUser {
   id: string;
@@ -25,6 +26,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dlgRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    const dlg = dlgRef.current;
+    if (!dlg) return;
+    if (open) {
+      if (!dlg.open) {
+        if (typeof dlg.showModal === 'function') dlg.showModal();
+        else dlg.setAttribute('open', '');
+      }
+    } else if (dlg.open || dlg.hasAttribute('open')) {
+      if (typeof dlg.close === 'function') dlg.close();
+      else dlg.removeAttribute('open');
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open || typeof api.fetchBootstrapStatus !== 'function') return;
@@ -63,26 +79,43 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <div className="w-full max-w-md rounded-xl bg-[#111827] border border-[#1F2937] p-6 space-y-4">
+    <dialog
+      ref={dlgRef}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      aria-labelledby="auth-dialog-title"
+      className="w-full max-w-md rounded-xl bg-nexus-surface border border-nexus-border text-nexus-text p-6 shadow-2xl"
+    >
+      <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-white font-semibold text-sm">
-            <Lock className="h-4 w-4 text-sky-400" />
+          <h1 id="auth-dialog-title" className="flex items-center gap-2 text-nexus-text font-semibold text-sm">
+            <Lock className="h-4 w-4 text-nexus-accent" />
             {mode === 'login' ? 'Sign In to NexusAI' : 'Register Workspace Account'}
-          </div>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Close">
+          </h1>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-lg text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover"
+            aria-label="Close"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {needsBootstrap && mode === 'register' && (
-          <div className="p-2.5 rounded-lg bg-sky-950/40 border border-sky-500/40 text-xs text-sky-200">
-            First-time setup detected: your initial registered account will bootstrap workspace <strong>ADMIN</strong> privileges.
+          <div className="p-3 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-xs text-nexus-text leading-relaxed">
+            First-time setup detected: your initial registered account will bootstrap workspace{' '}
+            <strong>ADMIN</strong> privileges.
           </div>
         )}
 
         {error && (
-          <div className="p-2.5 rounded-lg bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200">
+          <div
+            role="alert"
+            className="p-3 rounded-lg bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-xs text-nexus-text"
+          >
             {error}
           </div>
         )}
@@ -90,82 +123,87 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           {mode === 'register' && (
             <div>
-              <label htmlFor="auth-name" className="block text-slate-300 mb-1">Full Name</label>
-              <input
+              <label htmlFor="auth-name" className="block text-nexus-muted font-medium mb-1">
+                Full Name
+              </label>
+              <Input
                 id="auth-name"
                 type="text"
                 required
+                autoFocus={mode === 'register'}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-white"
+                placeholder="Jane Doe"
               />
             </div>
           )}
 
           <div>
-            <label htmlFor="auth-email" className="block text-slate-300 mb-1">Work Email</label>
-            <input
+            <label htmlFor="auth-email" className="block text-nexus-muted font-medium mb-1">
+              Work Email
+            </label>
+            <Input
               id="auth-email"
               type="email"
               required
+              autoFocus={mode === 'login'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-white"
+              placeholder="analyst@nexusai.local"
             />
           </div>
 
           <div>
-            <label htmlFor="auth-pass" className="block text-slate-300 mb-1">Password (min 8 chars)</label>
-            <input
+            <label htmlFor="auth-pass" className="block text-nexus-muted font-medium mb-1">
+              Password (min 8 characters)
+            </label>
+            <Input
               id="auth-pass"
               type="password"
               required
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-white"
+              placeholder="••••••••"
             />
           </div>
 
           {mode === 'register' && (
             <div>
-              <label htmlFor="auth-role" className="block text-slate-300 mb-1">Requested Role</label>
-              <select
+              <label htmlFor="auth-role" className="block text-nexus-muted font-medium mb-1">
+                Requested Role
+              </label>
+              <Select
                 id="auth-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value as 'ADMIN' | 'ANALYST' | 'VIEWER')}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-white"
               >
                 {needsBootstrap && (
                   <option value="ADMIN">ADMIN (Initial Workspace Administrator)</option>
                 )}
                 <option value="ANALYST">ANALYST (Investigations, Scenarios, Evaluations)</option>
                 <option value="VIEWER">VIEWER (Read-Only Dashboards)</option>
-              </select>
+              </Select>
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold"
-          >
+          <Button type="submit" loading={submitting} className="w-full py-2.5">
             {submitting ? 'Authenticating...' : mode === 'login' ? 'Sign In' : 'Create Account'}
-          </button>
+          </Button>
         </form>
 
-        <div className="pt-2 border-t border-[#1F2937] text-center text-xs text-slate-400">
+        <div className="pt-3 border-t border-nexus-border text-center text-xs text-nexus-muted">
           {mode === 'login' ? (
-            <button type="button" onClick={() => setMode('register')} className="text-sky-400 hover:underline">
+            <button type="button" onClick={() => setMode('register')} className="text-nexus-accent hover:underline font-medium">
               Need an account? Register here
             </button>
           ) : (
-            <button type="button" onClick={() => setMode('login')} className="text-sky-400 hover:underline">
+            <button type="button" onClick={() => setMode('login')} className="text-nexus-accent hover:underline font-medium">
               Already registered? Sign In
             </button>
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

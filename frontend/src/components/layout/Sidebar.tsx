@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   LayoutDashboard,
   Search,
@@ -15,22 +15,132 @@ import {
   ChevronLeft,
   ChevronRight,
   X,
+  Sun,
+  Moon,
+  LogOut,
+  LogIn,
 } from 'lucide-react';
 import { NavTab } from '../../types';
+import { useTheme } from '../../context/ThemeContext';
+import { AuthUser } from '../auth/AuthModal';
 
-export const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'investigations', label: 'Investigations', icon: Search },
-  { id: 'financial', label: 'Financial Intelligence', icon: TrendingUp },
-  { id: 'suppliers', label: 'Supplier Intelligence', icon: Network },
-  { id: 'operations', label: 'Operational Intelligence', icon: Cpu },
-  { id: 'graph', label: 'Knowledge Graph', icon: Share2 },
-  { id: 'scenarios', label: 'Scenario Lab', icon: Sliders },
-  { id: 'reports', label: 'Reports', icon: FileText },
-  { id: 'data-sources', label: 'Data Sources', icon: Database },
-  { id: 'evaluation', label: 'Evaluation & Benchmarks', icon: FlaskConical },
-  { id: 'settings', label: 'Settings', icon: Settings },
+export interface NavItemConfig {
+  id: NavTab;
+  label: string;
+  group: 'OVERVIEW' | 'INTELLIGENCE' | 'ANALYSIS' | 'MANAGEMENT';
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+export const NAV_GROUPS: Array<{
+  key: NavItemConfig['group'];
+  label: string;
+  items: NavItemConfig[];
+}> = [
+  {
+    key: 'OVERVIEW',
+    label: 'OVERVIEW',
+    items: [
+      {
+        id: 'overview',
+        label: 'Overview',
+        group: 'OVERVIEW',
+        description: 'Executive enterprise risk posture & cross-domain KPIs',
+        icon: LayoutDashboard,
+      },
+    ],
+  },
+  {
+    key: 'INTELLIGENCE',
+    label: 'INTELLIGENCE',
+    items: [
+      {
+        id: 'investigations',
+        label: 'Investigations',
+        group: 'INTELLIGENCE',
+        description: 'LangGraph 7-agent collaborative risk analysis',
+        icon: Search,
+      },
+      {
+        id: 'financial',
+        label: 'Financial Intelligence',
+        group: 'INTELLIGENCE',
+        description: 'Deterministic liquidity, efficiency, solvency & Z-Score',
+        icon: TrendingUp,
+      },
+      {
+        id: 'suppliers',
+        label: 'Supplier Intelligence',
+        group: 'INTELLIGENCE',
+        description: 'HHI concentration, single-source & geographic exposure',
+        icon: Network,
+      },
+      {
+        id: 'operations',
+        label: 'Operational Intelligence',
+        group: 'INTELLIGENCE',
+        description: 'Inventory buffers, safety stock & bottleneck timelines',
+        icon: Cpu,
+      },
+    ],
+  },
+  {
+    key: 'ANALYSIS',
+    label: 'ANALYSIS',
+    items: [
+      {
+        id: 'graph',
+        label: 'Knowledge Graph',
+        group: 'ANALYSIS',
+        description: 'Multi-hop entity topology & provenance risk tracing',
+        icon: Share2,
+      },
+      {
+        id: 'scenarios',
+        label: 'Scenario Lab',
+        group: 'ANALYSIS',
+        description: 'Baseline vs. stressed shock & mitigation modeling',
+        icon: Sliders,
+      },
+      {
+        id: 'evaluation',
+        label: 'Evaluation & Benchmarks',
+        group: 'ANALYSIS',
+        description: 'Architecture comparison, scenario suite & ablations',
+        icon: FlaskConical,
+      },
+    ],
+  },
+  {
+    key: 'MANAGEMENT',
+    label: 'MANAGEMENT',
+    items: [
+      {
+        id: 'reports',
+        label: 'Reports',
+        group: 'MANAGEMENT',
+        description: 'Verified executive summaries, assumptions & JSON exports',
+        icon: FileText,
+      },
+      {
+        id: 'data-sources',
+        label: 'Data Sources',
+        group: 'MANAGEMENT',
+        description: 'Document ingestion, RAG search & external connectors',
+        icon: Database,
+      },
+      {
+        id: 'settings',
+        label: 'Settings',
+        group: 'MANAGEMENT',
+        description: 'RBAC profile, runtime health & LLM provider diagnostics',
+        icon: Settings,
+      },
+    ],
+  },
 ];
+
+export const NAV_ITEMS: NavItemConfig[] = NAV_GROUPS.flatMap((g) => g.items);
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -41,6 +151,9 @@ interface SidebarProps {
   setMobileOpen: (v: boolean) => void;
   demoMode?: boolean;
   backendOnline: boolean;
+  user?: AuthUser | null;
+  onOpenAuth?: () => void;
+  onLogout?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -52,7 +165,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setMobileOpen,
   demoMode = true,
   backendOnline,
+  user = null,
+  onOpenAuth,
+  onLogout,
 }) => {
+  const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen, setMobileOpen]);
+
   const handleSelect = (id: NavTab) => {
     setActiveTab(id);
     setMobileOpen(false);
@@ -62,7 +189,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {mobileOpen && (
         <div
-          className="fixed inset-0 bg-black/60 z-30 lg:hidden"
+          className="fixed inset-0 bg-black/50 backdrop-blur-[1px] z-30 lg:hidden"
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />
@@ -70,20 +197,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <aside
         aria-label="Primary navigation"
-        className={`fixed left-0 top-0 h-screen bg-[#0B0F17] border-r border-[#1F2937] flex flex-col z-40 transition-all duration-200 select-none ${
+        className={`fixed left-0 top-0 h-screen bg-nexus-surface border-r border-nexus-border flex flex-col z-40 transition-all duration-200 select-none ${
           collapsed ? 'w-20' : 'w-64'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Brand Header */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-[#1F2937]">
-          <div className="flex items-center gap-3 overflow-hidden">
-            <div className="h-9 w-9 shrink-0 rounded-lg bg-blue-600 flex items-center justify-center">
-              <ShieldCheck className="h-5 w-5 text-white" />
+        <div className="h-16 flex items-center justify-between px-4 border-b border-nexus-border shrink-0">
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="h-9 w-9 shrink-0 rounded-lg bg-nexus-accent flex items-center justify-center shadow-sm">
+              <ShieldCheck className="h-5 w-5 text-white" aria-hidden="true" />
             </div>
             {!collapsed && (
               <div className="min-w-0">
-                <span className="font-bold text-base tracking-tight text-white block truncate">NexusAI</span>
-                <span className="block text-[10px] text-sky-400 font-mono tracking-widest uppercase truncate">
+                <span className="font-bold text-[15px] tracking-tight text-nexus-text block truncate">
+                  NexusAI
+                </span>
+                <span className="block text-[10px] text-nexus-accent font-mono tracking-widest uppercase truncate">
                   Risk Intelligence
                 </span>
               </div>
@@ -92,7 +221,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white lg:hidden"
+            className="p-1.5 rounded-lg text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover lg:hidden"
             aria-label="Close navigation menu"
           >
             <X className="h-4 w-4" />
@@ -100,60 +229,120 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#111827]"
+            className="hidden lg:inline-flex p-1.5 rounded-lg text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover"
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
         </div>
 
-        {/* Navigation List */}
-        <nav className="flex-1 py-4 px-3 space-y-1 overflow-y-auto">
-          {!collapsed && (
-            <div className="px-3 pb-2 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
-              Workspaces
+        {/* Grouped Navigation List */}
+        <nav className="flex-1 py-3 px-2.5 space-y-4 overflow-y-auto">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.key} className="space-y-1">
+              {!collapsed && (
+                <div className="px-2.5 pb-1 text-[10px] font-semibold tracking-widest text-nexus-muted uppercase">
+                  {group.label}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelect(item.id)}
+                    title={collapsed ? item.label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors border ${
+                      isActive
+                        ? 'bg-[var(--accent-soft)] text-nexus-accent border-[var(--accent-soft-border)]'
+                        : 'text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover border-transparent'
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-nexus-accent' : 'text-nexus-muted'}`} />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
             </div>
-          )}
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelect(item.id)}
-                title={collapsed ? item.label : undefined}
-                aria-current={isActive ? 'page' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-blue-600/15 text-sky-400 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-[#111827] border border-transparent'
-                }`}
-              >
-                <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-sky-400' : 'text-slate-400'}`} />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </button>
-            );
-          })}
+          ))}
         </nav>
 
-        {/* Footer Mode Indicator */}
-        <div className="p-3 border-t border-[#1F2937] bg-[#0E1420]/60">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        {/* Sidebar Utilities: Theme + User Profile + Runtime Mode */}
+        <div className="p-2.5 border-t border-nexus-border bg-nexus-elevated space-y-2 shrink-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-nexus-text hover:bg-nexus-hover border border-nexus-border transition-colors"
+            aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+          >
             <span className="flex items-center gap-2 truncate">
-              <span
-                className={`h-2 w-2 rounded-full shrink-0 ${
-                  backendOnline ? (demoMode ? 'bg-amber-400' : 'bg-emerald-400') : 'bg-rose-400'
-                }`}
-              />
-              {!collapsed && (
-                <span className="truncate">
-                  {!backendOnline ? 'Backend Offline' : demoMode ? 'Demo / Archival Mode' : 'Live Mode'}
-                </span>
+              {theme === 'light' ? (
+                <Moon className="h-3.5 w-3.5 text-nexus-muted shrink-0" />
+              ) : (
+                <Sun className="h-3.5 w-3.5 text-[var(--status-warning)] shrink-0" />
               )}
+              {!collapsed && <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>}
             </span>
-            {!collapsed && <span className="text-[11px] font-mono text-slate-500">v1.0.0</span>}
-          </div>
+            {!collapsed && (
+              <span className="text-[10px] font-mono text-nexus-muted uppercase">{theme}</span>
+            )}
+          </button>
+
+          {!collapsed && (
+            <div className="flex items-center justify-between px-2 py-1 text-[11px] text-nexus-muted">
+              <span className="flex items-center gap-1.5 truncate">
+                <span
+                  className={`h-2 w-2 rounded-full shrink-0 ${
+                    backendOnline
+                      ? demoMode
+                        ? 'bg-[var(--status-warning)]'
+                        : 'bg-[var(--status-positive)]'
+                      : 'bg-[var(--status-critical)]'
+                  }`}
+                />
+                <span className="truncate">
+                  {!backendOnline ? 'API Offline' : demoMode ? 'Demo Mode' : 'Live Mode'}
+                </span>
+              </span>
+              <span className="font-mono text-[10px]">v1.0</span>
+            </div>
+          )}
+
+          {!collapsed && (
+            user && onLogout ? (
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-nexus-surface border border-nexus-border text-[11px]">
+                <div className="min-w-0">
+                  <div className="font-medium text-nexus-text truncate">{user.full_name}</div>
+                  <div className="text-[10px] font-mono text-nexus-accent">{user.role}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  title="Log out"
+                  aria-label="Log out from sidebar"
+                  className="p-1.5 rounded text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover shrink-0"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              onOpenAuth && (
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-nexus-accent hover:bg-nexus-accentHover text-white text-xs font-medium transition-colors"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>Sign In / Setup</span>
+                </button>
+              )
+            )
+          )}
         </div>
       </aside>
     </>

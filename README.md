@@ -76,7 +76,7 @@ flowchart TB
 
 - **Backend:** Python 3.11+, FastAPI, LangGraph, Pydantic v2, SQLAlchemy, Alembic, NetworkX, Pandas, NumPy, `pypdf`
 - **Security:** Argon2id (`argon2-cffi`), `PyJWT` (access/refresh rotation & DB JTI revocation), RBAC (`ADMIN` / `ANALYST` / `VIEWER`), Upload magic-byte & path-traversal validation
-- **Frontend:** React 18, TypeScript, Vite (route-level `React.lazy` code splitting), Tailwind CSS, Recharts, React Flow
+- **Frontend:** React 18, TypeScript, Vite (route-level `React.lazy` code splitting), Tailwind CSS, Recharts, React Flow, **Enterprise Light (Default) & Dark Theme** (`ThemeProvider` + CSS custom properties), `Inter` / `JetBrains Mono` typography (`tabular-nums`), and `Ctrl+K` Quick Jump `CommandPalette`
 - **AI / Retrieval Abstraction:** Deterministic Demo Mode (`NEXUS_DEMO_MODE=true`), OpenAI-compatible, Anthropic-compatible, Ollama local provider, Qdrant vector store with local hybrid fallback
 - **Testing & Ops:** Pytest, Vitest, Dockerfiles, Docker Compose, SHA-256 checksummed `scripts/backup_restore.py`
 
@@ -144,22 +144,29 @@ Documented in [docs/security.md](file:///c:/Users/aksha/Downloads/NexusAI/docs/s
 
 ## 10. Screenshots
 
-*Captured from a live local Chrome session driving the running FastAPI backend (`127.0.0.1:8000`) and React frontend (`127.0.0.1:3000`) in Demo Mode:*
+*Captured from a live local Chrome session driving the running FastAPI backend and React frontend in Demo Mode:*
 
-### Overview Command Dashboard
-![NexusAI Overview](docs/screenshots/overview.png)
+### Overview Command Dashboard (Light Default & Dark Mode)
+![NexusAI Overview Light](docs/screenshots/ui_ux/overview-light.png)
+![NexusAI Overview Dark](docs/screenshots/ui_ux/overview-dark.png)
 
 ### Multi-Agent Investigation Workspace
-![NexusAI Investigations](docs/screenshots/investigations.png)
+![NexusAI Investigations](docs/screenshots/ui_ux/investigations.png)
 
-### Dynamic Knowledge Graph Explorer & Trace
-![NexusAI Knowledge Graph](docs/screenshots/knowledge_graph.png)
+### Financial, Supplier & Operational Intelligence
+![NexusAI Financial Intelligence](docs/screenshots/ui_ux/financial.png)
+![NexusAI Supplier Intelligence](docs/screenshots/ui_ux/suppliers.png)
+![NexusAI Operational Intelligence](docs/screenshots/ui_ux/operations.png)
 
-### Scenario Simulation Lab (Baseline vs. Stressed)
-![NexusAI Scenario Lab](docs/screenshots/scenario_lab.png)
+### Dynamic Knowledge Graph Explorer & Scenario Simulation Lab
+![NexusAI Knowledge Graph](docs/screenshots/ui_ux/knowledge-graph.png)
+![NexusAI Scenario Lab](docs/screenshots/ui_ux/scenario-lab.png)
 
-### Evaluation & Benchmarking Dashboard
-![NexusAI Evaluation](docs/screenshots/evaluation.png)
+### Evaluation, Reports, Data Sources & Mobile Responsive Shell
+![NexusAI Evaluation](docs/screenshots/ui_ux/evaluation.png)
+![NexusAI Reports](docs/screenshots/ui_ux/reports.png)
+![NexusAI Data Sources](docs/screenshots/ui_ux/data-sources.png)
+![NexusAI Mobile Overview](docs/screenshots/ui_ux/mobile-overview.png)
 
 ---
 

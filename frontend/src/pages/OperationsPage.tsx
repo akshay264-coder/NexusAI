@@ -3,17 +3,21 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { api } from '../services/api';
 import { InventoryRecord, OperationalAnalysisReport, TraversalResult } from '../types';
 import {
+  AlertBanner,
   Card,
   EmptyState,
   ErrorBanner,
   LoadingState,
+  ResponsiveTable,
   StatCard,
   StatusBadge,
   formatCurrency,
   formatNumber,
 } from '../components/common/UI';
+import { useTheme } from '../context/ThemeContext';
 
 export const OperationsPage: React.FC = () => {
+  const { chartTheme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<OperationalAnalysisReport | null>(null);
@@ -91,19 +95,32 @@ export const OperationsPage: React.FC = () => {
         />
       </div>
 
+      <AlertBanner tone="info" title="Analytical Basis Disclosure:">
+        30-day stockout figures represent deterministic normal-approximation lead-time risk estimates under fixed
+        daily burn assumptions, rather than empirically calibrated historical failure rates.
+      </AlertBanner>
+
       <Card
         title="Days of Supply vs. Uncovered Lead-Time Exposure"
-        subtitle="Uncovered lead-time exposure occurs when reorder lead time exceeds current days of supply."
+        subtitle="Uncovered lead-time exposure occurs when supplier reorder lead time exceeds current days of supply."
       >
         <div className="h-60 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
-              <XAxis dataKey="part" tick={{ fill: '#94A3B8', fontSize: 11 }} />
-              <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} unit="d" />
-              <Tooltip contentStyle={{ backgroundColor: '#0B0F17', borderColor: '#1F2937', fontSize: 12 }} />
-              <Bar dataKey="daysOfSupply" name="Days of Supply (DoS)" fill="#38BDF8" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="leadTimeGap" name="Lead-Time Exposure (d)" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+              <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+              <XAxis dataKey="part" tick={{ fill: chartTheme.axisTick, fontSize: 11 }} />
+              <YAxis tick={{ fill: chartTheme.axisTick, fontSize: 11 }} unit="d" />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: chartTheme.tooltipBg,
+                  borderColor: chartTheme.tooltipBorder,
+                  color: chartTheme.tooltipText,
+                  fontSize: 12,
+                  borderRadius: 8,
+                }}
+              />
+              <Bar dataKey="daysOfSupply" name="Days of Supply (DoS)" fill={chartTheme.positive} radius={[4, 4, 0, 0]} />
+              <Bar dataKey="leadTimeGap" name="Lead-Time Exposure (d)" fill={chartTheme.critical} radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -114,51 +131,56 @@ export const OperationsPage: React.FC = () => {
           {report.parts_at_stockout_risk.length === 0 ? (
             <EmptyState title="No Inventory Records" description="Upload inventory CSVs to analyze stockout risk." />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="text-slate-400 border-b border-[#1F2937]">
-                  <tr>
-                    <th className="py-2.5 pr-3 font-medium">Component</th>
-                    <th className="py-2.5 pr-3 font-medium">DoS</th>
-                    <th className="py-2.5 pr-3 font-medium">Reorder Point</th>
-                    <th className="py-2.5 pr-3 font-medium">30d Stockout Prob.</th>
-                    <th className="py-2.5 pr-3 font-medium">Daily Rev Exposure</th>
-                    <th className="py-2.5 font-medium">Status</th>
+            <ResponsiveTable caption="Component Inventory and Stockout Risk">
+              <thead className="bg-nexus-elevated text-nexus-muted border-b border-nexus-border">
+                <tr>
+                  <th className="py-2.5 px-3 font-semibold">Component</th>
+                  <th className="py-2.5 px-3 font-semibold">DoS</th>
+                  <th className="py-2.5 px-3 font-semibold">Reorder Point</th>
+                  <th className="py-2.5 px-3 font-semibold">Modeled 30d Risk</th>
+                  <th className="py-2.5 px-3 font-semibold">Daily Rev Impact</th>
+                  <th className="py-2.5 px-3 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-nexus-border">
+                {report.parts_at_stockout_risk.map((p) => (
+                  <tr
+                    key={p.part_id}
+                    onClick={() => inspectPart(p.part_id)}
+                    className={`cursor-pointer transition-colors ${
+                      selectedPartId === p.part_id ? 'bg-[var(--accent-soft)]' : 'hover:bg-nexus-hover'
+                    }`}
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="font-semibold text-nexus-text">
+                        {p.part_name}{' '}
+                        {p.is_bottleneck && (
+                          <span className="text-[var(--status-critical)] text-[10px] font-mono">(Bottleneck)</span>
+                        )}
+                      </div>
+                      <div className="text-[10px] font-mono text-nexus-muted">
+                        {p.part_id} &bull; {p.supplier_id}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-nexus-text tabular-nums">
+                      {formatNumber(p.days_of_supply, 1)}d
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-nexus-muted tabular-nums">
+                      {formatNumber(p.reorder_point_units, 0)}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-[var(--status-warning)] tabular-nums">
+                      {formatNumber(p.stockout_probability_30d * 100, 1)}%
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-nexus-text tabular-nums">
+                      {formatCurrency(p.daily_revenue_exposure_usd, true)}/d
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <StatusBadge status={p.status} />
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1F2937]">
-                  {report.parts_at_stockout_risk.map((p) => (
-                    <tr
-                      key={p.part_id}
-                      onClick={() => inspectPart(p.part_id)}
-                      className={`cursor-pointer transition ${
-                        selectedPartId === p.part_id ? 'bg-blue-600/10' : 'hover:bg-[#0B0F17]/70'
-                      }`}
-                    >
-                      <td className="py-2.5 pr-3">
-                        <div className="font-semibold text-white">
-                          {p.part_name} {p.is_bottleneck && <span className="text-rose-400 text-[10px]">(Bottleneck)</span>}
-                        </div>
-                        <div className="text-[10px] font-mono text-slate-500">
-                          {p.part_id} &bull; Supplier {p.supplier_id}
-                        </div>
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-white">{formatNumber(p.days_of_supply, 1)}d</td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-300">{formatNumber(p.reorder_point_units, 0)}</td>
-                      <td className="py-2.5 pr-3 font-mono text-amber-300">
-                        {formatNumber(p.stockout_probability_30d * 100, 1)}%
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-200">
-                        {formatCurrency(p.daily_revenue_exposure_usd, true)}/d
-                      </td>
-                      <td className="py-2.5">
-                        <StatusBadge status={p.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </ResponsiveTable>
           )}
         </Card>
 
@@ -172,24 +194,24 @@ export const OperationsPage: React.FC = () => {
             <div className="space-y-4 text-xs">
               {selectedRaw && (
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-2.5 rounded-lg bg-[#0B0F17] border border-[#1F2937]">
-                    <div className="text-slate-400">On-Hand Stock</div>
-                    <div className="text-sm font-bold text-white mt-0.5">
+                  <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
+                    <div className="text-nexus-muted">On-Hand Stock</div>
+                    <div className="text-sm font-bold text-nexus-text mt-0.5 tabular-nums">
                       {formatNumber(selectedRaw.current_stock_units, 0)} units
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-[#0B0F17] border border-[#1F2937]">
-                    <div className="text-slate-400">Daily Burn</div>
-                    <div className="text-sm font-bold text-white mt-0.5">
+                  <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
+                    <div className="text-nexus-muted">Daily Burn</div>
+                    <div className="text-sm font-bold text-nexus-text mt-0.5 tabular-nums">
                       {formatNumber(selectedRaw.daily_consumption_units, 0)} / day
                     </div>
                   </div>
                 </div>
               )}
 
-              <div className="p-3 rounded-lg bg-[#0B0F17] border border-[#1F2937] space-y-1">
-                <div className="font-medium text-white">Risk Indicator Interpretation</div>
-                <p className="text-slate-400 leading-relaxed">
+              <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border space-y-1">
+                <div className="font-semibold text-nexus-text">Risk Indicator Interpretation</div>
+                <p className="text-nexus-muted leading-relaxed">
                   {selectedPart.lead_time_exposure_days > 0
                     ? `Reorder lead time exceeds current ${selectedPart.days_of_supply}d buffer by ${selectedPart.lead_time_exposure_days} days. An immediate order faces a stockout window before replenishment arrives.`
                     : `Current ${selectedPart.days_of_supply}d buffer covers the replenishment lead time without an immediate gap.`}
@@ -197,12 +219,15 @@ export const OperationsPage: React.FC = () => {
               </div>
 
               <div>
-                <div className="text-slate-400 font-medium mb-1.5">Connected Graph Nodes</div>
-                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                <div className="text-nexus-muted font-semibold mb-1.5">Connected Graph Nodes</div>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                   {(partTrace?.reachable_nodes ?? []).map((n) => (
-                    <div key={n.id} className="p-2 rounded bg-[#0B0F17] border border-[#1F2937] flex justify-between">
-                      <span className="text-white truncate">{n.name}</span>
-                      <span className="text-[10px] font-mono text-sky-400 ml-2">{n.node_type}</span>
+                    <div
+                      key={n.id}
+                      className="p-2 rounded-lg bg-nexus-elevated border border-nexus-border flex items-center justify-between gap-2"
+                    >
+                      <span className="text-nexus-text truncate font-medium">{n.name}</span>
+                      <span className="text-[10px] font-mono text-nexus-accent shrink-0">{n.node_type}</span>
                     </div>
                   ))}
                 </div>

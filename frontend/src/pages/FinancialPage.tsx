@@ -8,10 +8,11 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { HelpCircle, AlertTriangle } from 'lucide-react';
+import { HelpCircle } from 'lucide-react';
 import { api } from '../services/api';
 import { FinancialAnalysisReport, MetricResult } from '../types';
 import {
+  AlertBanner,
   Card,
   ErrorBanner,
   LoadingState,
@@ -20,6 +21,7 @@ import {
   formatCurrency,
   formatNumber,
 } from '../components/common/UI';
+import { useTheme } from '../context/ThemeContext';
 
 const MetricTile: React.FC<{ label: string; metric: MetricResult; period: string }> = ({
   label,
@@ -39,18 +41,20 @@ const MetricTile: React.FC<{ label: string; metric: MetricResult; period: string
     : `${formatNumber(metric.value, 2)}x`;
 
   return (
-    <div className="p-4 rounded-lg bg-[#0B0F17] border border-[#1F2937] space-y-2">
+    <div className="p-4 rounded-lg bg-nexus-elevated border border-nexus-border hover:border-nexus-borderStrong transition-colors space-y-2 flex flex-col justify-between">
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <span className="text-xs font-medium text-slate-300">{label}</span>
-          <span className="block text-[10px] text-slate-500 font-mono">{period} &bull; Calculated</span>
+        <div className="min-w-0">
+          <span className="text-xs font-semibold text-nexus-text block truncate">{label}</span>
+          <span className="block text-[10px] text-nexus-muted font-mono mt-0.5">
+            {period} &bull; {metric.is_available ? 'Calculated' : 'Missing Input'}
+          </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           {metric.risk_signal && <StatusBadge status={metric.risk_signal} />}
           <button
             type="button"
             onClick={() => setShowFormula((s) => !s)}
-            className="text-slate-400 hover:text-sky-400 p-0.5"
+            className="text-nexus-muted hover:text-nexus-accent p-1 rounded hover:bg-nexus-hover transition-colors"
             aria-label={`Toggle formula for ${label}`}
             title="Show formula and explanation"
           >
@@ -59,18 +63,24 @@ const MetricTile: React.FC<{ label: string; metric: MetricResult; period: string
         </div>
       </div>
 
-      <div className={`text-xl font-bold tabular-nums ${metric.is_available ? 'text-white' : 'text-amber-400'}`}>
+      <div
+        className={`text-xl font-bold tabular-nums ${
+          metric.is_available ? 'text-nexus-text' : 'text-[var(--status-warning)]'
+        }`}
+      >
         {formattedValue}
       </div>
 
       {!metric.is_available && (
-        <p className="text-[11px] text-amber-300/90">Missing source inputs; not treated as zero.</p>
+        <p className="text-[11px] text-[var(--status-warning)] leading-snug">
+          Missing source inputs; not treated as zero.
+        </p>
       )}
 
       {showFormula && (
-        <div className="pt-2 border-t border-[#1F2937] text-[11px] space-y-1 text-slate-400">
-          <div className="font-mono text-sky-400">{metric.formula}</div>
-          <p>{metric.explanation}</p>
+        <div className="pt-2 border-t border-nexus-border text-[11px] space-y-1 text-nexus-muted">
+          <div className="font-mono text-nexus-accent break-all">{metric.formula}</div>
+          <p className="leading-relaxed">{metric.explanation}</p>
         </div>
       )}
     </div>
@@ -78,6 +88,7 @@ const MetricTile: React.FC<{ label: string; metric: MetricResult; period: string
 };
 
 export const FinancialPage: React.FC = () => {
+  const { chartTheme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<FinancialAnalysisReport | null>(null);
@@ -104,10 +115,12 @@ export const FinancialPage: React.FC = () => {
 
   const marginData = [
     { name: 'Gross Margin', value: report.profitability.gross_profit_margin.value ?? 0 },
-    { name: 'Operating Margin', value: report.profitability.operating_profit_margin.value ?? 0 },
+    { name: 'Operating', value: report.profitability.operating_profit_margin.value ?? 0 },
     { name: 'Net Margin', value: report.profitability.net_profit_margin.value ?? 0 },
     { name: 'ROA', value: report.profitability.return_on_assets.value ?? 0 },
-    { name: 'ROE', value: report.profitability.return_on_equity.value ?? 0 },
+    ...(report.profitability.return_on_equity.is_available
+      ? [{ name: 'ROE', value: report.profitability.return_on_equity.value ?? 0 }]
+      : []),
   ];
 
   const cycleData = [
@@ -119,6 +132,7 @@ export const FinancialPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
+      {/* Top KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Entity & Period"
@@ -147,20 +161,16 @@ export const FinancialPage: React.FC = () => {
       </div>
 
       {report.key_vulnerabilities.length > 0 && (
-        <div className="rounded-xl bg-amber-950/20 border border-amber-500/30 p-4 space-y-1.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
-            <AlertTriangle className="h-4 w-4" />
-            Identified Financial Vulnerabilities
-          </div>
-          <ul className="list-disc list-inside text-xs text-slate-300 space-y-1">
+        <AlertBanner tone="warning" title="Identified Financial Vulnerabilities:">
+          <ul className="list-disc list-inside space-y-0.5 mt-1">
             {report.key_vulnerabilities.map((v, idx) => (
               <li key={idx}>{v}</li>
             ))}
           </ul>
-        </div>
+        </AlertBanner>
       )}
 
-      <Card title="Liquidity Ratios" subtitle={report.liquidity.liquidity_health_summary}>
+      <Card title="Liquidity & Short-Term Coverage" subtitle={report.liquidity.liquidity_health_summary}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <MetricTile label="Current Ratio" metric={report.liquidity.current_ratio} period={report.period} />
           <MetricTile label="Quick Ratio" metric={report.liquidity.quick_ratio} period={report.period} />
@@ -170,7 +180,7 @@ export const FinancialPage: React.FC = () => {
       </Card>
 
       <Card title="Profitability & Returns" subtitle={report.profitability.profitability_health_summary}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <MetricTile label="Gross Margin" metric={report.profitability.gross_profit_margin} period={report.period} />
           <MetricTile label="Operating Margin" metric={report.profitability.operating_profit_margin} period={report.period} />
           <MetricTile label="Net Profit Margin" metric={report.profitability.net_profit_margin} period={report.period} />
@@ -187,14 +197,22 @@ export const FinancialPage: React.FC = () => {
             <MetricTile label="DPO" metric={report.efficiency.days_payable_outstanding} period={report.period} />
             <MetricTile label="Cash Conversion Cycle" metric={report.efficiency.cash_conversion_cycle} period={report.period} />
           </div>
-          <div className="h-48 w-full">
+          <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={cycleData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
-                <XAxis dataKey="name" tick={{ fill: '#94A3B8', fontSize: 11 }} />
-                <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} unit="d" />
-                <Tooltip contentStyle={{ backgroundColor: '#0B0F17', borderColor: '#1F2937', fontSize: 12 }} />
-                <Bar dataKey="days" name="Days" fill="#38BDF8" radius={[4, 4, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+                <XAxis dataKey="name" tick={{ fill: chartTheme.axisTick, fontSize: 11 }} />
+                <YAxis tick={{ fill: chartTheme.axisTick, fontSize: 11 }} unit="d" />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: chartTheme.tooltipBg,
+                    borderColor: chartTheme.tooltipBorder,
+                    color: chartTheme.tooltipText,
+                    fontSize: 12,
+                    borderRadius: 8,
+                  }}
+                />
+                <Bar dataKey="days" name="Days" fill={chartTheme.primary} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -205,25 +223,35 @@ export const FinancialPage: React.FC = () => {
             <MetricTile label="Debt-to-Equity" metric={report.solvency.debt_to_equity} period={report.period} />
             <MetricTile label="Debt-to-Assets" metric={report.solvency.debt_to_assets} period={report.period} />
           </div>
-          <div className="h-48 w-full">
+          <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={marginData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
-                <XAxis dataKey="name" tick={{ fill: '#94A3B8', fontSize: 10 }} />
-                <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} unit="%" />
-                <Tooltip contentStyle={{ backgroundColor: '#0B0F17', borderColor: '#1F2937', fontSize: 12 }} />
-                <Bar dataKey="value" name="Percent (%)" fill="#10B981" radius={[4, 4, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+                <XAxis dataKey="name" tick={{ fill: chartTheme.axisTick, fontSize: 10 }} />
+                <YAxis tick={{ fill: chartTheme.axisTick, fontSize: 11 }} unit="%" />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: chartTheme.tooltipBg,
+                    borderColor: chartTheme.tooltipBorder,
+                    color: chartTheme.tooltipText,
+                    fontSize: 12,
+                    borderRadius: 8,
+                  }}
+                />
+                <Bar dataKey="value" name="Percent (%)" fill={chartTheme.positive} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
       </div>
 
-      {/* Altman Z-Score Model Applicability & Limitations */}
+      {/* Altman Z-Score Applicability */}
       <Card title="Altman Z-Score Model & Applicability Limitations" subtitle={report.altman_z_score.formula}>
-        <p className="text-xs text-slate-300 mb-3">{report.altman_z_score.interpretation}</p>
-        <div className="text-xs font-medium text-slate-400 mb-1.5">Model Limitations:</div>
-        <ul className="list-disc list-inside text-xs text-slate-400 space-y-1">
+        <p className="text-xs sm:text-[13px] text-nexus-text mb-3 leading-relaxed">
+          {report.altman_z_score.interpretation}
+        </p>
+        <div className="text-xs font-semibold text-nexus-muted mb-1.5">Model Applicability Disclosures:</div>
+        <ul className="list-disc list-inside text-xs text-nexus-muted space-y-1 leading-relaxed">
           {report.altman_z_score.limitations.map((lim, i) => (
             <li key={i}>{lim}</li>
           ))}

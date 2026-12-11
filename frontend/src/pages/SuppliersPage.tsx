@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, ArrowUpDown, Globe, AlertCircle } from 'lucide-react';
+import { Search, ArrowUpDown, Globe, AlertCircle, AlertOctagon, CheckCircle2 } from 'lucide-react';
 import { api } from '../services/api';
 import {
   GraphNodeDetail,
@@ -9,10 +9,14 @@ import {
   TraversalResult,
 } from '../types';
 import {
+  Button,
   Card,
   EmptyState,
   ErrorBanner,
+  Input,
   LoadingState,
+  ResponsiveTable,
+  Select,
   StatCard,
   StatusBadge,
   formatCurrency,
@@ -118,7 +122,7 @@ export const SuppliersPage: React.FC = () => {
           label="Geographic Hubs"
           value={String(report.geographic_distribution.length)}
           detail={report.geographic_distribution[0]?.country || 'Global'}
-          icon={<Globe className="h-4 w-4 text-sky-400" />}
+          icon={<Globe className="h-4 w-4 text-nexus-accent" />}
         />
       </div>
 
@@ -131,30 +135,31 @@ export const SuppliersPage: React.FC = () => {
           action={
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                <input
+                <Search className="h-3.5 w-3.5 text-nexus-muted absolute left-2.5 top-2.5" aria-hidden="true" />
+                <Input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search supplier or country..."
                   aria-label="Search suppliers"
-                  className="pl-8 pr-3 py-1.5 rounded-lg bg-[#0B0F17] border border-[#1F2937] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                  className="pl-8 py-1.5 w-48 sm:w-56"
                 />
               </div>
-              <select
+              <Select
                 value={tierFilter}
                 onChange={(e) => setTierFilter(e.target.value)}
                 aria-label="Filter by risk tier"
-                className="px-2.5 py-1.5 rounded-lg bg-[#0B0F17] border border-[#1F2937] text-xs text-slate-200"
+                className="w-32 py-1.5"
               >
                 <option value="ALL">All Tiers</option>
                 <option value="CRITICAL">CRITICAL</option>
                 <option value="HIGH">HIGH</option>
                 <option value="MEDIUM">MEDIUM</option>
                 <option value="LOW">LOW</option>
-              </select>
-              <button
-                type="button"
+              </Select>
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() =>
                   setSortKey((k) =>
                     k === 'criticality_score'
@@ -164,63 +169,68 @@ export const SuppliersPage: React.FC = () => {
                       : 'criticality_score'
                   )
                 }
-                className="px-2.5 py-1.5 rounded-lg bg-[#0B0F17] border border-[#1F2937] text-xs text-slate-300 inline-flex items-center gap-1 hover:border-slate-600"
               >
                 <ArrowUpDown className="h-3 w-3" />
                 Sort: {sortKey.replace('_', ' ')}
-              </button>
+              </Button>
             </div>
           }
         >
           {filtered.length === 0 ? (
             <EmptyState title="No Matching Suppliers" description="Adjust search or tier filter criteria." />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="text-slate-400 border-b border-[#1F2937]">
-                  <tr>
-                    <th className="py-2.5 pr-3 font-medium">Supplier</th>
-                    <th className="py-2.5 pr-3 font-medium">Country</th>
-                    <th className="py-2.5 pr-3 font-medium">Spend Share</th>
-                    <th className="py-2.5 pr-3 font-medium">Lead Time</th>
-                    <th className="py-2.5 pr-3 font-medium">Single Source</th>
-                    <th className="py-2.5 font-medium">Criticality</th>
+            <ResponsiveTable caption="Supplier Risk Directory">
+              <thead className="bg-nexus-elevated text-nexus-muted border-b border-nexus-border">
+                <tr>
+                  <th className="py-2.5 px-3 font-semibold">Supplier</th>
+                  <th className="py-2.5 px-3 font-semibold">Country</th>
+                  <th className="py-2.5 px-3 font-semibold">Spend Share</th>
+                  <th className="py-2.5 px-3 font-semibold">Lead Time</th>
+                  <th className="py-2.5 px-3 font-semibold">Sourcing</th>
+                  <th className="py-2.5 px-3 font-semibold">Criticality</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-nexus-border">
+                {filtered.map((s) => (
+                  <tr
+                    key={s.supplier_id}
+                    onClick={() => selectSupplier(s.supplier_id)}
+                    className={`cursor-pointer transition-colors ${
+                      selectedId === s.supplier_id ? 'bg-[var(--accent-soft)]' : 'hover:bg-nexus-hover'
+                    }`}
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="font-semibold text-nexus-text">{s.name}</div>
+                      <div className="text-[10px] font-mono text-nexus-muted">{s.supplier_id}</div>
+                    </td>
+                    <td className="py-2.5 px-3 text-nexus-muted">{s.country}</td>
+                    <td className="py-2.5 px-3 text-nexus-text font-mono tabular-nums">
+                      {formatNumber(s.spend_share_pct, 1)}%
+                    </td>
+                    <td className="py-2.5 px-3 text-nexus-muted font-mono tabular-nums">{s.lead_time_days}d</td>
+                    <td className="py-2.5 px-3">
+                      {s.single_source ? (
+                        <span className="inline-flex items-center gap-1 text-[var(--status-critical)] font-medium">
+                          <AlertOctagon className="h-3 w-3" aria-hidden="true" />
+                          Single Source
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[var(--status-positive)] font-medium">
+                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                          Dual/Multi
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-nexus-text tabular-nums">{formatNumber(s.criticality_score, 0)}</span>
+                        <StatusBadge status={s.criticality_tier} />
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1F2937]">
-                  {filtered.map((s) => (
-                    <tr
-                      key={s.supplier_id}
-                      onClick={() => selectSupplier(s.supplier_id)}
-                      className={`cursor-pointer transition ${
-                        selectedId === s.supplier_id ? 'bg-blue-600/10' : 'hover:bg-[#0B0F17]/70'
-                      }`}
-                    >
-                      <td className="py-2.5 pr-3">
-                        <div className="font-semibold text-white">{s.name}</div>
-                        <div className="text-[10px] font-mono text-slate-500">{s.supplier_id}</div>
-                      </td>
-                      <td className="py-2.5 pr-3 text-slate-300">{s.country}</td>
-                      <td className="py-2.5 pr-3 text-white font-mono">{formatNumber(s.spend_share_pct, 1)}%</td>
-                      <td className="py-2.5 pr-3 text-slate-300">{s.lead_time_days}d</td>
-                      <td className="py-2.5 pr-3">
-                        {s.single_source ? (
-                          <span className="text-rose-400 font-medium">Yes</span>
-                        ) : (
-                          <span className="text-emerald-400">Dual/Multi</span>
-                        )}
-                      </td>
-                      <td className="py-2.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-slate-200">{formatNumber(s.criticality_score, 0)}</span>
-                          <StatusBadge status={s.criticality_tier} />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </ResponsiveTable>
           )}
         </Card>
 
@@ -236,25 +246,25 @@ export const SuppliersPage: React.FC = () => {
           ) : (
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="p-2.5 rounded-lg bg-[#0B0F17] border border-[#1F2937]">
-                  <div className="text-slate-400">Annual Spend</div>
-                  <div className="text-sm font-bold text-white mt-0.5">
+                <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
+                  <div className="text-nexus-muted">Annual Spend</div>
+                  <div className="text-sm font-bold text-nexus-text mt-0.5 tabular-nums">
                     {selectedRaw ? formatCurrency(selectedRaw.annual_spend_usd, true) : 'Unavailable'}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#0B0F17] border border-[#1F2937]">
-                  <div className="text-slate-400">Credit / Reliability</div>
-                  <div className="text-sm font-bold text-white mt-0.5">
+                <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
+                  <div className="text-nexus-muted">Credit / Reliability</div>
+                  <div className="text-sm font-bold text-nexus-text mt-0.5 tabular-nums">
                     {selectedRaw ? `${selectedRaw.financial_rating} (${Math.round(selectedRaw.reliability_score * 100)}%)` : '—'}
                   </div>
                 </div>
               </div>
 
               <div>
-                <div className="text-slate-400 font-medium mb-1.5">Risk Factors</div>
-                <ul className="space-y-1">
+                <div className="text-nexus-muted font-semibold mb-1.5">Identified Risk Factors</div>
+                <ul className="space-y-1.5">
                   {selectedRank.risk_factors.map((rf, i) => (
-                    <li key={i} className="flex items-start gap-1.5 text-amber-300">
+                    <li key={i} className="flex items-start gap-1.5 text-[var(--status-warning)] leading-relaxed">
                       <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                       <span>{rf}</span>
                     </li>
@@ -263,20 +273,20 @@ export const SuppliersPage: React.FC = () => {
               </div>
 
               <div>
-                <div className="text-slate-400 font-medium mb-1.5">
+                <div className="text-nexus-muted font-semibold mb-1.5">
                   Connected Graph Entities ({traceResult?.reachable_nodes.length ?? nodeDetail?.neighbors.length ?? 0})
                 </div>
                 <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                   {(traceResult?.reachable_nodes ?? nodeDetail?.neighbors ?? []).map((n) => (
                     <div
                       key={n.id}
-                      className="p-2 rounded bg-[#0B0F17] border border-[#1F2937] flex items-center justify-between gap-2"
+                      className="p-2 rounded-lg bg-nexus-elevated border border-nexus-border flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="text-white font-medium truncate">{n.name}</div>
-                        <div className="text-[10px] font-mono text-slate-500">{n.id}</div>
+                        <div className="text-nexus-text font-medium truncate">{n.name}</div>
+                        <div className="text-[10px] font-mono text-nexus-muted">{n.id}</div>
                       </div>
-                      <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-sky-400 shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-nexus-surface border border-nexus-border text-[10px] font-mono text-nexus-accent shrink-0">
                         {n.node_type}
                       </span>
                     </div>

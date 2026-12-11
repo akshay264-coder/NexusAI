@@ -42,6 +42,11 @@ vi.mock('../services/api', async () => {
       compareExperiments: vi.fn(),
       runScenarioBenchmarks: vi.fn(),
       runAblations: vi.fn(),
+      fetchBootstrapStatus: vi.fn(),
+      register: vi.fn(),
+      login: vi.fn(),
+      logout: vi.fn(),
+      fetchMe: vi.fn(),
     },
   };
 });
@@ -249,6 +254,10 @@ beforeEach(() => {
     { case_id: 'FIN-01', domain: 'FINANCIAL', difficulty: 'MEDIUM', question: 'Assess liquidity deterioration', expected_numbers: { current_ratio: 0.8 }, expected_risk_paths: [], expected_missing_inputs: [], expected_assumptions: [] },
   ]);
   vi.mocked(api.fetchExperiments).mockResolvedValue([]);
+  vi.mocked(api.fetchBootstrapStatus).mockResolvedValue({ needs_bootstrap: false });
+  localStorage.clear();
+  document.documentElement.dataset.theme = 'light';
+  document.documentElement.classList.remove('dark');
 });
 
 describe('NexusAI Frontend Phase 6', () => {
@@ -468,5 +477,89 @@ describe('NexusAI Frontend Phase 6', () => {
       expect(screen.getByText('Measured Aggregate Metrics')).toBeInTheDocument();
       expect(screen.getByText('Inspect: FIN-01')).toBeInTheDocument();
     });
+  });
+
+  it('defaults to light theme, toggles dark mode, and persists preference in localStorage', async () => {
+    render(<App />);
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    const toggleBtn = screen.getAllByRole('button', { name: /Switch to dark theme/i })[0];
+    fireEvent.click(toggleBtn);
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(localStorage.getItem('nexusai_theme')).toBe('dark');
+    });
+
+    const lightBtn = screen.getAllByRole('button', { name: /Switch to light theme/i })[0];
+    fireEvent.click(lightBtn);
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe('light');
+      expect(localStorage.getItem('nexusai_theme')).toBe('light');
+    });
+  });
+
+  it('renders grouped sidebar navigation, supports collapse, and opens Quick Jump command palette', async () => {
+    render(<App />);
+    expect(screen.getByText('INTELLIGENCE')).toBeInTheDocument();
+    expect(screen.getByText('ANALYSIS')).toBeInTheDocument();
+    expect(screen.getByText('MANAGEMENT')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Collapse sidebar/i }));
+    expect(screen.getByRole('button', { name: /Expand sidebar/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Open quick workspace search/i }));
+    const searchInput = await screen.findByPlaceholderText(/Jump to workspace/i);
+    fireEvent.change(searchInput, { target: { value: 'Reports' } });
+    fireEvent.click(screen.getByText(/Verified executive summaries/i));
+    await waitFor(
+      () => {
+        expect(screen.getByText('Intelligence Report Library')).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
+  });
+
+  it('supports bootstrap ADMIN registration, login, and logout through AuthModal', async () => {
+    vi.mocked(api.fetchBootstrapStatus).mockResolvedValueOnce({ needs_bootstrap: true });
+    vi.mocked(api.register).mockResolvedValueOnce({ id: 'u1', email: 'lead@nexusai.local', full_name: 'Lead Admin', role: 'ADMIN', permissions: [] });
+    vi.mocked(api.login).mockResolvedValueOnce({
+      access_token: 'tok',
+      refresh_token: 'ref',
+      user: { id: 'u1', email: 'lead@nexusai.local', full_name: 'Lead Admin', role: 'ADMIN', permissions: ['analytics:read'] },
+    });
+    vi.mocked(api.logout).mockResolvedValueOnce(undefined);
+
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Sign In/i })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/First-time setup detected/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'Lead Admin' } });
+    fireEvent.change(screen.getByLabelText(/Work Email/i), { target: { value: 'lead@nexusai.local' } });
+    fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'AdminPass!2026' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/lead@nexusai\.local/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Logout/i }));
+    await waitFor(() => {
+      expect(api.logout).toHaveBeenCalled();
+      expect(screen.getAllByRole('button', { name: /Sign In/i }).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('displays loading skeletons cleanly while Overview API calls resolve', async () => {
+    vi.mocked(api.fetchFinancialAnalysis).mockImplementationOnce(() => new Promise(() => {}));
+    render(<App />);
+    await waitFor(
+      () => {
+        expect(screen.getByRole('status', { name: /Loading overview workspace/i })).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
   });
 });

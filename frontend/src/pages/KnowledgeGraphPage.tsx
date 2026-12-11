@@ -9,32 +9,38 @@ import ReactFlow, {
   Position,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { RefreshCw, Search, GitBranch } from 'lucide-react';
+import { RefreshCw, Search, GitBranch, Eye } from 'lucide-react';
 import { api } from '../services/api';
 import { GraphEdge, GraphNode, GraphTopology, TraversalResult } from '../types';
 import {
+  Button,
   Card,
   EmptyState,
   ErrorBanner,
+  Input,
   LoadingState,
   ProvenanceBadge,
+  Select,
+  Tabs,
+  useToast,
 } from '../components/common/UI';
+import { useTheme } from '../context/ThemeContext';
 
 const NODE_TYPE_COLORS: Record<string, string> = {
-  Supplier: '#F59E0B',
-  Component: '#38BDF8',
-  Material: '#06B6D4',
-  InventoryItem: '#10B981',
-  Facility: '#A855F7',
-  Product: '#3B82F6',
-  FinancialMetric: '#F43F5E',
-  Risk: '#EF4444',
-  Event: '#FB923C',
-  Scenario: '#C084FC',
+  Supplier: '#D97706',
+  Component: '#2563EB',
+  Material: '#0284C7',
+  InventoryItem: '#0D9488',
+  Facility: '#7C3AED',
+  Product: '#4F46E5',
+  FinancialMetric: '#DC5252',
+  Risk: '#DC2626',
+  Event: '#EA580C',
+  Scenario: '#9333EA',
   Document: '#64748B',
-  Country: '#14B8A6',
-  Port: '#0EA5E9',
-  Company: '#FFFFFF',
+  Country: '#0F766E',
+  Port: '#0369A1',
+  Company: '#1E293B',
 };
 
 const COLUMN_ORDER: Record<string, number> = {
@@ -53,12 +59,15 @@ const COLUMN_ORDER: Record<string, number> = {
 };
 
 export const KnowledgeGraphPage: React.FC = () => {
+  const { theme, chartTheme } = useTheme();
+  const { pushToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [topology, setTopology] = useState<GraphTopology | null>(null);
   const [search, setSearch] = useState('');
   const [nodeTypeFilter, setNodeTypeFilter] = useState('ALL');
   const [relTypeFilter, setRelTypeFilter] = useState('ALL');
+  const [viewMode, setViewMode] = useState<'overview' | 'focus' | 'trace'>('overview');
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
   const [traceDirection, setTraceDirection] = useState<'downstream' | 'upstream' | 'both'>('downstream');
@@ -87,6 +96,7 @@ export const KnowledgeGraphPage: React.FC = () => {
     try {
       await api.rebuildGraph();
       await loadTopology();
+      pushToast('Knowledge graph rebuilt from enterprise datasets and RAG evidence.', 'success');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to rebuild graph.');
     } finally {
@@ -98,6 +108,7 @@ export const KnowledgeGraphPage: React.FC = () => {
     try {
       const res = await api.traceGraphEntity(entityId, traceDirection, 6);
       setTraceResult(res);
+      pushToast(`Traced ${res.total_paths} causal path(s) across ${res.reachable_nodes.length} nodes.`, 'info');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to trace entity.');
     }
@@ -127,45 +138,78 @@ export const KnowledgeGraphPage: React.FC = () => {
     const nTypes = Array.from(new Set(topology.nodes.map((n) => n.node_type))).sort();
     const rTypes = Array.from(new Set(topology.edges.map((e) => e.relationship_type))).sort();
 
+    // Compute neighbor set for Focus mode
+    const focusIds = new Set<string>();
+    if (viewMode === 'focus' && selectedNode) {
+      focusIds.add(selectedNode.id);
+      topology.edges.forEach((e) => {
+        if (e.source_id === selectedNode.id) focusIds.add(e.target_id);
+        if (e.target_id === selectedNode.id) focusIds.add(e.source_id);
+      });
+    }
+
     const filteredNodes = topology.nodes.filter((n) => {
       const matchesType = nodeTypeFilter === 'ALL' || n.node_type === nodeTypeFilter;
       const matchesSearch =
         !search.trim() ||
         n.name.toLowerCase().includes(search.toLowerCase()) ||
         n.id.toLowerCase().includes(search.toLowerCase());
-      return matchesType && matchesSearch;
+      const matchesView =
+        viewMode === 'overview'
+          ? true
+          : viewMode === 'focus'
+          ? !selectedNode || focusIds.has(n.id)
+          : highlightedNodeIds.size === 0 || highlightedNodeIds.has(n.id);
+      return matchesType && matchesSearch && matchesView;
     });
     const visibleIds = new Set(filteredNodes.map((n) => n.id));
 
+    const isDark = theme === 'dark';
     const colCounters: Record<number, number> = {};
     const rfNodes: Node[] = filteredNodes.map((n) => {
       const col = COLUMN_ORDER[n.node_type] ?? 3;
       const row = colCounters[col] ?? 0;
       colCounters[col] = row + 1;
-      const isHighlighted = highlightedNodeIds.has(n.id);
-      const borderColor = NODE_TYPE_COLORS[n.node_type] || '#38BDF8';
+      const isHighlighted = highlightedNodeIds.has(n.id) || selectedNode?.id === n.id;
+      const categoryColor = NODE_TYPE_COLORS[n.node_type] || chartTheme.primary;
       return {
         id: n.id,
-        position: { x: col * 250, y: row * 92 },
+        position: { x: col * 245, y: row * 86 },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
         data: {
           label: (
             <div className="text-left">
-              <div className="text-[9px] font-mono uppercase opacity-75" style={{ color: borderColor }}>
+              <div
+                className="text-[9px] font-mono font-semibold uppercase tracking-wide"
+                style={{ color: isHighlighted && isDark ? '#93C5FD' : categoryColor }}
+              >
                 {n.node_type}
               </div>
-              <div className="text-[11px] font-semibold text-white truncate max-w-[165px]">{n.name}</div>
+              <div
+                className="text-[11px] font-semibold truncate max-w-[165px]"
+                style={{ color: isDark ? '#F8FAFC' : '#17243A' }}
+              >
+                {n.name}
+              </div>
             </div>
           ),
         },
         style: {
-          background: isHighlighted ? '#1E3A8A' : '#111827',
-          border: isHighlighted ? '2px solid #38BDF8' : `1px solid ${borderColor}`,
+          background: isHighlighted
+            ? isDark
+              ? '#1E3A8A'
+              : '#EFF6FF'
+            : isDark
+            ? '#111827'
+            : '#FFFFFF',
+          border: isHighlighted
+            ? `2px solid ${chartTheme.primary}`
+            : `1.5px solid ${categoryColor}`,
           borderRadius: '8px',
-          padding: '6px 10px',
+          padding: '7px 10px',
           width: 190,
-          color: '#F8FAFC',
+          boxShadow: isDark ? '0 1px 3px rgba(0,0,0,0.4)' : '0 1px 3px rgba(15,23,42,0.08)',
         },
       };
     });
@@ -181,25 +225,35 @@ export const KnowledgeGraphPage: React.FC = () => {
       const isHighlighted = highlightedEdgeIds.has(e.id);
       const isUncertain =
         e.provenance.provenance_type === 'INFERRED' || e.provenance.provenance_type === 'ASSUMED';
+      const showLabel = isHighlighted || filteredEdges.length <= 25;
       return {
         id: e.id,
         source: e.source_id,
         target: e.target_id,
-        label: e.relationship_type,
+        label: showLabel ? e.relationship_type : undefined,
         animated: isHighlighted,
-        markerEnd: { type: MarkerType.ArrowClosed, color: isHighlighted ? '#38BDF8' : '#64748B' },
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          color: isHighlighted ? chartTheme.primary : isUncertain ? chartTheme.warning : chartTheme.axisTick,
+        },
         style: {
-          stroke: isHighlighted ? '#38BDF8' : isUncertain ? '#F59E0B' : '#475569',
-          strokeWidth: isHighlighted ? 2.5 : 1.2,
+          stroke: isHighlighted
+            ? chartTheme.primary
+            : isUncertain
+            ? chartTheme.warning
+            : isDark
+            ? '#475569'
+            : '#94A3B8',
+          strokeWidth: isHighlighted ? 2.4 : 1.3,
           strokeDasharray: isUncertain ? '5,4' : undefined,
         },
-        labelStyle: { fill: '#94A3B8', fontSize: 9 },
-        labelBgStyle: { fill: '#0B0F17', fillOpacity: 0.85 },
+        labelStyle: { fill: isDark ? '#CBD5E1' : '#334155', fontSize: 9, fontWeight: 500 },
+        labelBgStyle: { fill: isDark ? '#0B1220' : '#FFFFFF', fillOpacity: 0.9 },
       };
     });
 
     return { flowNodes: rfNodes, flowEdges: rfEdges, nodeTypes: nTypes, relTypes: rTypes };
-  }, [topology, nodeTypeFilter, relTypeFilter, search, highlightedNodeIds, highlightedEdgeIds]);
+  }, [topology, nodeTypeFilter, relTypeFilter, search, viewMode, selectedNode, highlightedNodeIds, highlightedEdgeIds, theme, chartTheme]);
 
   if (loading) return <LoadingState message="Loading enterprise knowledge graph..." />;
   if (error && !topology) return <ErrorBanner message={error} onRetry={loadTopology} />;
@@ -208,15 +262,7 @@ export const KnowledgeGraphPage: React.FC = () => {
       <EmptyState
         title="Knowledge Graph Empty"
         description="Rebuild the knowledge graph from synthetic datasets, RAG chunks, and connectors."
-        action={
-          <button
-            type="button"
-            onClick={handleRebuild}
-            className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium"
-          >
-            Build Knowledge Graph
-          </button>
-        }
+        action={<Button onClick={handleRebuild}>Build Knowledge Graph</Button>}
       />
     );
   }
@@ -225,95 +271,110 @@ export const KnowledgeGraphPage: React.FC = () => {
     <div className="space-y-4 max-w-7xl mx-auto">
       {error && <ErrorBanner message={error} />}
 
-      {/* Controls Bar */}
+      {/* Controls & View Modes */}
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative">
-              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search entity..."
-                aria-label="Search graph entities"
-                className="pl-8 pr-3 py-1.5 rounded-lg bg-[#0B0F17] border border-[#1F2937] text-xs text-white"
-              />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="h-3.5 w-3.5 text-nexus-muted absolute left-2.5 top-2.5" aria-hidden="true" />
+                <Input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search entity..."
+                  aria-label="Search graph entities"
+                  className="pl-8 py-1.5 w-44 sm:w-52"
+                />
+              </div>
+
+              <Select
+                value={nodeTypeFilter}
+                onChange={(e) => setNodeTypeFilter(e.target.value)}
+                aria-label="Filter by node type"
+                className="w-40 py-1.5"
+              >
+                <option value="ALL">All Node Types ({topology.nodes.length})</option>
+                {nodeTypes.map((nt) => (
+                  <option key={nt} value={nt}>
+                    {nt}
+                  </option>
+                ))}
+              </Select>
+
+              <Select
+                value={relTypeFilter}
+                onChange={(e) => setRelTypeFilter(e.target.value)}
+                aria-label="Filter by relationship type"
+                className="w-44 py-1.5"
+              >
+                <option value="ALL">All Relationships ({topology.edges.length})</option>
+                {relTypes.map((rt) => (
+                  <option key={rt} value={rt}>
+                    {rt}
+                  </option>
+                ))}
+              </Select>
+
+              <Select
+                value={traceDirection}
+                onChange={(e) => setTraceDirection(e.target.value as 'downstream' | 'upstream' | 'both')}
+                aria-label="Trace direction"
+                className="w-40 py-1.5"
+              >
+                <option value="downstream">Downstream Impact</option>
+                <option value="upstream">Upstream Dependencies</option>
+                <option value="both">Bidirectional</option>
+              </Select>
             </div>
 
-            <select
-              value={nodeTypeFilter}
-              onChange={(e) => setNodeTypeFilter(e.target.value)}
-              aria-label="Filter by node type"
-              className="px-2.5 py-1.5 rounded-lg bg-[#0B0F17] border border-[#1F2937] text-xs text-slate-200"
-            >
-              <option value="ALL">All Node Types ({topology.nodes.length})</option>
-              {nodeTypes.map((nt) => (
-                <option key={nt} value={nt}>
-                  {nt}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={relTypeFilter}
-              onChange={(e) => setRelTypeFilter(e.target.value)}
-              aria-label="Filter by relationship type"
-              className="px-2.5 py-1.5 rounded-lg bg-[#0B0F17] border border-[#1F2937] text-xs text-slate-200"
-            >
-              <option value="ALL">All Relationships ({topology.edges.length})</option>
-              {relTypes.map((rt) => (
-                <option key={rt} value={rt}>
-                  {rt}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={traceDirection}
-              onChange={(e) => setTraceDirection(e.target.value as 'downstream' | 'upstream' | 'both')}
-              aria-label="Trace direction"
-              className="px-2.5 py-1.5 rounded-lg bg-[#0B0F17] border border-[#1F2937] text-xs text-slate-200"
-            >
-              <option value="downstream">Downstream Impact</option>
-              <option value="upstream">Upstream Dependencies</option>
-              <option value="both">Bidirectional</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <Tabs
+                activeId={viewMode}
+                onChange={(id) => setViewMode(id as typeof viewMode)}
+                items={[
+                  { id: 'overview', label: 'Overview' },
+                  { id: 'focus', label: 'Focus' },
+                  { id: 'trace', label: 'Trace' },
+                ]}
+              />
+              {traceResult && (
+                <Button variant="secondary" size="sm" onClick={() => setTraceResult(null)}>
+                  Clear Trace
+                </Button>
+              )}
+              <Button size="sm" loading={rebuilding} onClick={handleRebuild}>
+                {!rebuilding && <RefreshCw className="h-3.5 w-3.5" />}
+                Rebuild Graph
+              </Button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {traceResult && (
-              <button
-                type="button"
-                onClick={() => setTraceResult(null)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-300"
-              >
-                Clear Trace
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleRebuild}
-              disabled={rebuilding}
-              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium inline-flex items-center gap-1.5"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${rebuilding ? 'animate-spin' : ''}`} />
-              Rebuild Graph
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-nexus-border text-[11px] text-nexus-muted">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-5 h-0.5 bg-nexus-muted" />
+                Solid edge: Source-Supported / Calculated
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-5 border-t-2 border-dashed border-[var(--status-warning)]" />
+                Dashed amber: Assumed / Inferred (requires validation)
+              </span>
+            </div>
+            <span className="font-mono text-nexus-accent tabular-nums">
+              Showing {flowNodes.length}/{topology.statistics.total_nodes} nodes &bull; {flowEdges.length}/
+              {topology.statistics.total_edges} edges
+            </span>
           </div>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-slate-400">
-          <span>Solid edges: Source-Supported / Calculated</span>
-          <span>Dashed amber edges: Assumed / Inferred (requires validation)</span>
-          <span className="font-mono text-sky-400">
-            {topology.statistics.total_nodes} nodes &bull; {topology.statistics.total_edges} edges
-          </span>
         </div>
       </Card>
 
       {/* Canvas + Inspector */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2 h-[540px] rounded-xl bg-[#0B0F17] border border-[#1F2937] overflow-hidden">
+        <div
+          style={{ backgroundColor: chartTheme.graphBg }}
+          className="xl:col-span-2 h-[540px] rounded-xl border border-nexus-border overflow-hidden relative"
+        >
           <ReactFlow
             nodes={flowNodes}
             edges={flowEdges}
@@ -329,42 +390,48 @@ export const KnowledgeGraphPage: React.FC = () => {
               setSelectedNode(null);
             }}
           >
-            <Background color="#1F2937" gap={20} />
+            <Background color={chartTheme.graphDot} gap={20} />
             <Controls />
-            <MiniMap nodeColor="#38BDF8" maskColor="rgba(11,15,23,0.75)" />
+            <MiniMap
+              nodeColor={chartTheme.primary}
+              maskColor={theme === 'dark' ? 'rgba(11,18,32,0.72)' : 'rgba(244,246,249,0.72)'}
+            />
           </ReactFlow>
         </div>
 
         <Card
-          title={selectedNode ? selectedNode.name : selectedEdge ? selectedEdge.relationship_type : 'Inspector'}
+          title={selectedNode ? selectedNode.name : selectedEdge ? selectedEdge.relationship_type : 'Entity Inspector'}
           subtitle={
             selectedNode
               ? `${selectedNode.node_type} • ${selectedNode.canonical_id}`
               : selectedEdge
               ? `${selectedEdge.source_id} → ${selectedEdge.target_id}`
-              : 'Click a node or edge to inspect provenance'
+              : 'Click any node or edge to inspect provenance & trace'
+          }
+          action={
+            selectedNode && viewMode !== 'focus' ? (
+              <Button variant="ghost" size="sm" onClick={() => setViewMode('focus')}>
+                <Eye className="h-3.5 w-3.5" /> Focus
+              </Button>
+            ) : undefined
           }
         >
           {selectedNode ? (
             <div className="space-y-4 text-xs">
-              <button
-                type="button"
-                onClick={() => handleTrace(selectedNode.id)}
-                className="w-full px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium inline-flex items-center justify-center gap-1.5"
-              >
+              <Button className="w-full" onClick={() => handleTrace(selectedNode.id)}>
                 <GitBranch className="h-3.5 w-3.5" />
                 Trace {traceDirection} paths
-              </button>
+              </Button>
 
               {traceResult && (
-                <div className="p-2.5 rounded-lg bg-blue-950/30 border border-blue-500/30 text-sky-200">
-                  {traceResult.message} ({traceResult.reachable_nodes.length} reachable nodes)
+                <div className="p-3 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-nexus-text leading-relaxed">
+                  <strong>{traceResult.message}</strong> ({traceResult.reachable_nodes.length} reachable nodes)
                 </div>
               )}
 
               <div>
-                <div className="text-slate-400 font-medium mb-1">Attributes</div>
-                <pre className="p-2.5 rounded-lg bg-[#0B0F17] border border-[#1F2937] text-[11px] text-slate-300 overflow-x-auto max-h-56">
+                <div className="text-nexus-muted font-semibold mb-1.5">Entity Attributes</div>
+                <pre className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border text-[11px] font-mono text-nexus-text overflow-x-auto max-h-60">
                   {JSON.stringify(selectedNode.attributes, null, 2)}
                 </pre>
               </div>
@@ -372,30 +439,32 @@ export const KnowledgeGraphPage: React.FC = () => {
           ) : selectedEdge ? (
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Provenance</span>
+                <span className="text-nexus-muted">Provenance</span>
                 <ProvenanceBadge type={selectedEdge.provenance.provenance_type} />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Confidence</span>
-                <span className="font-mono text-white">{Math.round(selectedEdge.confidence_score * 100)}%</span>
+                <span className="text-nexus-muted">Confidence</span>
+                <span className="font-mono font-semibold text-nexus-text tabular-nums">
+                  {Math.round(selectedEdge.confidence_score * 100)}%
+                </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Method</span>
-                <span className="font-mono text-slate-200">{selectedEdge.provenance.extraction_method}</span>
+                <span className="text-nexus-muted">Extraction Method</span>
+                <span className="font-mono text-nexus-text">{selectedEdge.provenance.extraction_method}</span>
               </div>
               {selectedEdge.provenance.supporting_text && (
-                <div className="p-2.5 rounded-lg bg-[#0B0F17] border border-[#1F2937] text-slate-300">
+                <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border text-nexus-text leading-relaxed">
                   {selectedEdge.provenance.supporting_text}
                 </div>
               )}
-              <div className="text-[11px] text-slate-500 font-mono">
+              <div className="text-[11px] text-nexus-muted font-mono break-all">
                 Evidence IDs: {selectedEdge.evidence_ids.join(', ') || 'None recorded'}
               </div>
             </div>
           ) : (
             <EmptyState
-              title="No Selection"
-              description="Select any node to trace impact paths, or click any edge to inspect source provenance."
+              title="No Entity Selected"
+              description="Select any node to trace downstream/upstream paths, or click any edge to inspect source provenance."
             />
           )}
         </Card>

@@ -1,5 +1,14 @@
-import React from 'react';
-import { AlertTriangle, Loader2, Inbox } from 'lucide-react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Inbox,
+  Info,
+  Loader2,
+  X,
+} from 'lucide-react';
 import { ProvenanceType } from '../../types';
 
 export function formatCurrency(value: number | null | undefined, compact = false): string {
@@ -23,6 +32,95 @@ export function formatNumber(value: number | null | undefined, decimals = 2): st
   return value.toLocaleString('en-US', { maximumFractionDigits: decimals });
 }
 
+/* ---------------- Buttons & Form Controls ---------------- */
+
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type ButtonSize = 'sm' | 'md';
+
+export const Button: React.FC<
+  React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    loading?: boolean;
+  }
+> = ({ variant = 'primary', size = 'md', loading = false, className = '', children, disabled, type = 'button', ...rest }) => {
+  const base =
+    'inline-flex items-center justify-center gap-1.5 font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap';
+  const sizes: Record<ButtonSize, string> = {
+    sm: 'px-3 py-1.5 text-xs',
+    md: 'px-4 py-2 text-xs sm:text-sm',
+  };
+  const variants: Record<ButtonVariant, string> = {
+    primary: 'bg-nexus-accent hover:bg-nexus-accentHover text-white shadow-sm',
+    secondary:
+      'bg-nexus-elevated hover:bg-nexus-hover text-nexus-text border border-nexus-border',
+    ghost: 'bg-transparent hover:bg-nexus-hover text-nexus-muted hover:text-nexus-text',
+    danger: 'bg-[var(--status-critical)] hover:opacity-90 text-white',
+  };
+  return (
+    <button
+      type={type}
+      disabled={disabled || loading}
+      className={`${base} ${sizes[size]} ${variants[variant]} ${className}`}
+      {...rest}
+    >
+      {loading && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
+      {children}
+    </button>
+  );
+};
+
+export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({ className = '', ...rest }) => (
+  <input
+    className={`w-full rounded-lg bg-nexus-elevated border border-nexus-border px-3 py-2 text-xs sm:text-sm text-nexus-text placeholder:text-nexus-muted focus:border-nexus-accent focus:outline-none transition-colors ${className}`}
+    {...rest}
+  />
+);
+
+export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = ({ className = '', children, ...rest }) => (
+  <select
+    className={`w-full rounded-lg bg-nexus-elevated border border-nexus-border px-3 py-2 text-xs sm:text-sm text-nexus-text focus:border-nexus-accent focus:outline-none transition-colors ${className}`}
+    {...rest}
+  >
+    {children}
+  </select>
+);
+
+export const Tabs: React.FC<{
+  items: Array<{ id: string; label: string; count?: number }>;
+  activeId: string;
+  onChange: (id: string) => void;
+}> = ({ items, activeId, onChange }) => (
+  <div role="tablist" className="inline-flex flex-wrap gap-1 p-1 rounded-lg bg-nexus-elevated border border-nexus-border">
+    {items.map((item) => {
+      const active = item.id === activeId;
+      return (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          aria-selected={active}
+          onClick={() => onChange(item.id)}
+          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1.5 ${
+            active
+              ? 'bg-nexus-surface text-nexus-text border border-nexus-border shadow-sm'
+              : 'text-nexus-muted hover:text-nexus-text border border-transparent'
+          }`}
+        >
+          <span>{item.label}</span>
+          {item.count !== undefined && (
+            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-nexus-hover text-nexus-muted">
+              {item.count}
+            </span>
+          )}
+        </button>
+      );
+    })}
+  </div>
+);
+
+/* ---------------- Surfaces & Data Cards ---------------- */
+
 export const Card: React.FC<{
   children: React.ReactNode;
   className?: string;
@@ -30,14 +128,17 @@ export const Card: React.FC<{
   subtitle?: string;
   action?: React.ReactNode;
 }> = ({ children, className = '', title, subtitle, action }) => (
-  <section className={`rounded-xl bg-[#111827] border border-[#1F2937] p-5 ${className}`}>
+  <section
+    style={{ boxShadow: 'var(--shadow-card)' }}
+    className={`rounded-xl bg-nexus-surface border border-nexus-border p-5 ${className}`}
+  >
     {(title || action) && (
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-        <div>
-          {title && <h3 className="text-sm font-semibold text-white tracking-tight">{title}</h3>}
-          {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+        <div className="min-w-0">
+          {title && <h3 className="text-sm font-semibold text-nexus-text tracking-tight">{title}</h3>}
+          {subtitle && <p className="text-xs text-nexus-muted mt-0.5 leading-relaxed">{subtitle}</p>}
         </div>
-        {action && <div>{action}</div>}
+        {action && <div className="shrink-0">{action}</div>}
       </div>
     )}
     {children}
@@ -47,37 +148,63 @@ export const Card: React.FC<{
 export const StatusBadge: React.FC<{
   status: string;
   className?: string;
-}> = ({ status, className = '' }) => {
+  hideIcon?: boolean;
+}> = ({ status, className = '', hideIcon = false }) => {
   const norm = status.toUpperCase();
-  let styles = 'bg-slate-800 text-slate-300 border-slate-700';
-  if (['HEALTHY', 'SAFE', 'LOW', 'COMPLETED', 'PASSED', 'VERIFIED', 'ADEQUATE', 'PROCESSED'].includes(norm)) {
-    styles = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
-  } else if (['MODERATE', 'MEDIUM', 'GREY', 'WARNING', 'RUNNING', 'ANALYZING'].includes(norm)) {
-    styles = 'bg-amber-500/10 text-amber-400 border-amber-500/30';
-  } else if (['CRITICAL', 'HIGH', 'DISTRESS', 'FAILED', 'REJECTED', 'ELEVATED'].includes(norm)) {
-    styles = 'bg-rose-500/10 text-rose-400 border-rose-500/30';
-  } else if (['CREATED', 'PENDING', 'PENDING_APPROVAL'].includes(norm)) {
-    styles = 'bg-sky-500/10 text-sky-400 border-sky-500/30';
+  let tone = 'bg-nexus-elevated text-nexus-muted border-nexus-border';
+  let Icon: React.ComponentType<{ className?: string }> | null = Clock;
+
+  if (
+    ['HEALTHY', 'SAFE', 'LOW', 'COMPLETED', 'PASSED', 'VERIFIED', 'ADEQUATE', 'PROCESSED', 'UNCONCENTRATED'].some((k) =>
+      norm.includes(k)
+    )
+  ) {
+    tone =
+      'bg-[var(--status-positive-bg)] text-[var(--status-positive)] border-[var(--status-positive-border)]';
+    Icon = CheckCircle2;
+  } else if (
+    ['MODERATE', 'MEDIUM', 'GREY', 'WARNING', 'RUNNING', 'ANALYZING', 'DEMO', 'ARCHIVAL'].some((k) => norm.includes(k))
+  ) {
+    tone =
+      'bg-[var(--status-warning-bg)] text-[var(--status-warning)] border-[var(--status-warning-border)]';
+    Icon = AlertTriangle;
+  } else if (
+    ['CRITICAL', 'HIGH', 'DISTRESS', 'FAILED', 'REJECTED', 'ELEVATED', 'UNAVAILABLE'].some((k) => norm.includes(k))
+  ) {
+    tone =
+      'bg-[var(--status-critical-bg)] text-[var(--status-critical)] border-[var(--status-critical-border)]';
+    Icon = AlertOctagon;
+  } else if (['CREATED', 'PENDING', 'LIVE'].some((k) => norm.includes(k))) {
+    tone = 'bg-[var(--accent-soft)] text-nexus-accent border-[var(--accent-soft-border)]';
+    Icon = Clock;
   }
 
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${styles} ${className}`}
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border whitespace-nowrap ${tone} ${className}`}
     >
-      {status}
+      {!hideIcon && Icon && <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />}
+      <span>{status}</span>
     </span>
   );
 };
 
 export const ProvenanceBadge: React.FC<{ type?: ProvenanceType | string }> = ({ type = 'CALCULATED' }) => {
   const styles: Record<string, string> = {
-    SOURCE_SUPPORTED: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-    CALCULATED: 'bg-sky-500/10 text-sky-400 border-sky-500/30',
-    INFERRED: 'bg-amber-500/10 text-amber-400 border-amber-500/30 border-dashed',
-    ASSUMED: 'bg-purple-500/10 text-purple-300 border-purple-500/30 border-dashed',
+    SOURCE_SUPPORTED:
+      'bg-[var(--status-positive-bg)] text-[var(--status-positive)] border-[var(--status-positive-border)]',
+    CALCULATED: 'bg-[var(--accent-soft)] text-nexus-accent border-[var(--accent-soft-border)]',
+    INFERRED:
+      'bg-[var(--status-warning-bg)] text-[var(--status-warning)] border-[var(--status-warning-border)] border-dashed',
+    ASSUMED:
+      'bg-nexus-elevated text-nexus-muted border-nexus-borderStrong border-dashed',
   };
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono border ${styles[type] || styles.CALCULATED}`}>
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono border whitespace-nowrap ${
+        styles[type] || styles.CALCULATED
+      }`}
+    >
       {type}
     </span>
   );
@@ -90,43 +217,121 @@ export const StatCard: React.FC<{
   badge?: string;
   icon?: React.ReactNode;
 }> = ({ label, value, detail, badge, icon }) => (
-  <div className="p-4 rounded-xl bg-[#111827] border border-[#1F2937] hover:border-slate-700 transition">
+  <div
+    style={{ boxShadow: 'var(--shadow-card)' }}
+    className="p-4 rounded-xl bg-nexus-surface border border-nexus-border hover:border-nexus-borderStrong transition-colors flex flex-col justify-between gap-2 min-w-0"
+  >
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] text-slate-400 uppercase tracking-wider font-medium">{label}</span>
-      {icon}
+      <span className="text-[11px] text-nexus-muted uppercase tracking-wider font-semibold truncate">{label}</span>
+      {icon && <span className="shrink-0">{icon}</span>}
     </div>
-    <div className="mt-2.5 flex items-baseline justify-between gap-2">
-      <span className="text-2xl font-bold text-white tabular-nums">{value}</span>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-2xl font-bold text-nexus-text tabular-nums tracking-tight">{value}</span>
       {badge && <StatusBadge status={badge} />}
     </div>
-    {detail && <p className="mt-1.5 text-xs text-slate-400 truncate">{detail}</p>}
+    {detail && <p className="text-xs text-nexus-muted truncate">{detail}</p>}
+  </div>
+);
+
+/* ---------------- Responsive Accessible Table ---------------- */
+
+export const ResponsiveTable: React.FC<{
+  caption: string;
+  children: React.ReactNode;
+  className?: string;
+}> = ({ caption, children, className = '' }) => (
+  <div
+    tabIndex={0}
+    role="region"
+    aria-label={caption}
+    className={`table-scroll-region rounded-lg border border-nexus-border ${className}`}
+  >
+    <table className="w-full text-left text-xs border-collapse">{children}</table>
+  </div>
+);
+
+/* ---------------- Feedback, Skeletons & Alerts ---------------- */
+
+export const AlertBanner: React.FC<{
+  tone?: 'info' | 'warning' | 'critical';
+  title?: string;
+  children: React.ReactNode;
+}> = ({ tone = 'info', title, children }) => {
+  const toneStyles = {
+    info: 'bg-[var(--accent-soft)] border-[var(--accent-soft-border)] text-nexus-text',
+    warning: 'bg-[var(--status-warning-bg)] border-[var(--status-warning-border)] text-nexus-text',
+    critical: 'bg-[var(--status-critical-bg)] border-[var(--status-critical-border)] text-nexus-text',
+  };
+  const Icon = tone === 'critical' ? AlertOctagon : tone === 'warning' ? AlertTriangle : Info;
+  const iconColor =
+    tone === 'critical'
+      ? 'text-[var(--status-critical)]'
+      : tone === 'warning'
+      ? 'text-[var(--status-warning)]'
+      : 'text-nexus-accent';
+
+  return (
+    <div className={`rounded-xl border px-4 py-3 text-xs flex items-start gap-2.5 ${toneStyles[tone]}`}>
+      <Icon className={`h-4 w-4 shrink-0 mt-0.5 ${iconColor}`} aria-hidden="true" />
+      <div className="min-w-0 leading-relaxed">
+        {title && <strong className="font-semibold mr-1.5">{title}</strong>}
+        {children}
+      </div>
+    </div>
+  );
+};
+
+export const SkeletonBlock: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <div className={`animate-pulse rounded-lg bg-nexus-elevated border border-nexus-border ${className}`} aria-hidden="true" />
+);
+
+export const OverviewSkeleton: React.FC = () => (
+  <div className="space-y-6 max-w-7xl mx-auto" role="status" aria-label="Loading overview workspace">
+    <SkeletonBlock className="h-24 w-full rounded-xl" />
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <SkeletonBlock key={i} className="h-28 w-full rounded-xl" />
+      ))}
+    </div>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <SkeletonBlock className="h-72 w-full rounded-xl" />
+      <SkeletonBlock className="h-72 w-full rounded-xl" />
+    </div>
+  </div>
+);
+
+export const PageSkeleton: React.FC<{ message?: string }> = ({ message = 'Loading intelligence data...' }) => (
+  <div className="space-y-5 max-w-7xl mx-auto" role="status" aria-label={message}>
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <SkeletonBlock key={i} className="h-24 w-full rounded-xl" />
+      ))}
+    </div>
+    <SkeletonBlock className="h-64 w-full rounded-xl" />
+    <div className="flex items-center gap-2 text-xs text-nexus-muted">
+      <Loader2 className="h-3.5 w-3.5 animate-spin text-nexus-accent" />
+      <span>{message}</span>
+    </div>
   </div>
 );
 
 export const LoadingState: React.FC<{ message?: string }> = ({ message = 'Loading intelligence data...' }) => (
-  <div className="flex flex-col items-center justify-center py-12 text-slate-400 gap-3" role="status">
-    <Loader2 className="h-6 w-6 animate-spin text-sky-400" />
-    <span className="text-sm">{message}</span>
-  </div>
+  <PageSkeleton message={message} />
 );
 
 export const ErrorBanner: React.FC<{ message: string; onRetry?: () => void }> = ({ message, onRetry }) => (
   <div
     role="alert"
-    className="rounded-xl bg-rose-950/30 border border-rose-500/40 p-4 flex flex-wrap items-center justify-between gap-3 text-rose-200"
+    className="rounded-xl bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] p-4 flex flex-wrap items-center justify-between gap-3 text-nexus-text"
   >
-    <div className="flex items-center gap-2.5 text-sm">
-      <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+    <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+      <AlertOctagon className="h-4 w-4 text-[var(--status-critical)] shrink-0" aria-hidden="true" />
       <span>{message}</span>
     </div>
     {onRetry && (
-      <button
-        type="button"
-        onClick={onRetry}
-        className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-xs font-medium text-rose-200 transition"
-      >
+      <Button variant="secondary" size="sm" onClick={onRetry}>
         Retry
-      </button>
+      </Button>
     )}
   </div>
 );
@@ -136,10 +341,123 @@ export const EmptyState: React.FC<{ title: string; description: string; action?:
   description,
   action,
 }) => (
-  <div className="rounded-xl bg-[#111827] border border-[#1F2937] p-10 text-center flex flex-col items-center gap-2">
-    <Inbox className="h-8 w-8 text-slate-500" />
-    <h4 className="text-sm font-semibold text-white">{title}</h4>
-    <p className="text-xs text-slate-400 max-w-md">{description}</p>
+  <div className="rounded-xl bg-nexus-surface border border-nexus-border p-10 text-center flex flex-col items-center gap-2">
+    <Inbox className="h-8 w-8 text-nexus-muted" aria-hidden="true" />
+    <h4 className="text-sm font-semibold text-nexus-text">{title}</h4>
+    <p className="text-xs text-nexus-muted max-w-md leading-relaxed">{description}</p>
     {action && <div className="mt-3">{action}</div>}
   </div>
 );
+
+/* ---------------- Native Accessible Confirmation Dialog ---------------- */
+
+export const ConfirmDialog: React.FC<{
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}> = ({ open, title, description, confirmLabel = 'Confirm', onConfirm, onCancel }) => {
+  const ref = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    const dlg = ref.current;
+    if (!dlg) return;
+    if (open) {
+      if (!dlg.open) {
+        if (typeof dlg.showModal === 'function') dlg.showModal();
+        else dlg.setAttribute('open', '');
+      }
+    } else if (dlg.open || dlg.hasAttribute('open')) {
+      if (typeof dlg.close === 'function') dlg.close();
+      else dlg.removeAttribute('open');
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <dialog
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+      aria-labelledby="confirm-dialog-title"
+      className="rounded-xl bg-nexus-surface border border-nexus-border text-nexus-text p-6 max-w-md w-full shadow-xl"
+    >
+      <h2 id="confirm-dialog-title" className="text-sm font-semibold text-nexus-text">
+        {title}
+      </h2>
+      <p className="text-xs text-nexus-muted mt-2 leading-relaxed">{description}</p>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={onCancel} autoFocus>
+          Cancel
+        </Button>
+        <Button variant="danger" size="sm" onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </dialog>
+  );
+};
+
+/* ---------------- Toast Notification Context ---------------- */
+
+interface ToastItem {
+  id: string;
+  message: string;
+  tone: 'info' | 'success' | 'error';
+}
+
+const ToastContext = createContext<{ pushToast: (message: string, tone?: ToastItem['tone']) => void }>({
+  pushToast: () => {},
+});
+
+export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const pushToast = useCallback((message: string, tone: ToastItem['tone'] = 'info') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3500);
+  }, []);
+
+  return (
+    <ToastContext.Provider value={{ pushToast }}>
+      {children}
+      <div aria-live="polite" className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className="pointer-events-auto rounded-lg bg-nexus-surface border border-nexus-border px-3.5 py-2.5 shadow-lg text-xs text-nexus-text flex items-center justify-between gap-3"
+          >
+            <span className="flex items-center gap-2">
+              {t.tone === 'error' ? (
+                <AlertOctagon className="h-3.5 w-3.5 text-[var(--status-critical)] shrink-0" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-positive)] shrink-0" />
+              )}
+              <span>{t.message}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
+              className="text-nexus-muted hover:text-nexus-text"
+              aria-label="Dismiss notification"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </ToastContext.Provider>
+  );
+};
+
+export function useToast() {
+  return useContext(ToastContext);
+}

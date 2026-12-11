@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
-import { Play, Plus, GitCompare, Info } from 'lucide-react';
+import { Play, Plus, GitCompare } from 'lucide-react';
 import { api } from '../services/api';
 import {
   CrossDomainPropagationResult,
@@ -9,13 +9,20 @@ import {
   ScenarioSimulationResult,
 } from '../types';
 import {
+  AlertBanner,
+  Button,
   Card,
   ErrorBanner,
+  Input,
   LoadingState,
+  ResponsiveTable,
+  Select,
   StatCard,
   formatCurrency,
   formatNumber,
+  useToast,
 } from '../components/common/UI';
+import { useTheme } from '../context/ThemeContext';
 
 const DEFAULT_PARAMS: ScenarioParameters = {
   scenario_name: 'Taiwan Semiconductor 45-Day Halt',
@@ -31,6 +38,8 @@ const DEFAULT_PARAMS: ScenarioParameters = {
 };
 
 export const ScenarioLabPage: React.FC = () => {
+  const { chartTheme } = useTheme();
+  const { pushToast } = useToast();
   const [params, setParams] = useState<ScenarioParameters>(DEFAULT_PARAMS);
   const [result, setResult] = useState<ScenarioSimulationResult | null>(null);
   const [propagation, setPropagation] = useState<CrossDomainPropagationResult | null>(null);
@@ -60,6 +69,7 @@ export const ScenarioLabPage: React.FC = () => {
       ]);
       setResult(simRes);
       setPropagation(propRes);
+      pushToast(`Scenario "${simRes.scenario_name}" simulated.`, 'success');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Scenario simulation failed.');
     } finally {
@@ -69,6 +79,7 @@ export const ScenarioLabPage: React.FC = () => {
 
   const handleAddToComparison = () => {
     setQueue((prev) => [...prev, { ...params }]);
+    pushToast(`Queued "${params.scenario_name}" for side-by-side comparison.`, 'info');
   };
 
   const handleCompare = async () => {
@@ -109,33 +120,38 @@ export const ScenarioLabPage: React.FC = () => {
     <div className="space-y-6 max-w-7xl mx-auto">
       {error && <ErrorBanner message={error} />}
 
-      <div className="rounded-xl bg-blue-950/20 border border-blue-500/30 px-4 py-2.5 text-xs text-sky-200 flex items-center gap-2">
-        <Info className="h-4 w-4 text-sky-400 shrink-0" />
-        Deterministic stress-test models compute conditional impacts under explicit assumptions; outputs are decision-support estimates, not guaranteed forecasts.
-      </div>
+      <AlertBanner tone="info" title="Modeled Stress-Test Disclosure:">
+        Deterministic stress-test models compute conditional impacts under explicit mathematical assumptions;
+        outputs are structured decision-support estimates, not guaranteed forecasts.
+      </AlertBanner>
 
-      {/* Configuration Form */}
-      <Card title="Scenario Configuration" subtitle="Configure supply shock, demand fluctuation, cost surge, and mitigation parameters">
+      {/* Step 1 & 2: Configure & Execute Scenario */}
+      <Card
+        title="1. Configure Disruption & Mitigation Scenario"
+        subtitle="Adjust supply duration, demand shift, material cost inflation, and secondary vendor readiness"
+      >
         <form onSubmit={handleRun} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
             <div>
-              <label htmlFor="sc-name" className="block text-xs text-slate-300 mb-1">Scenario Name</label>
-              <input
+              <label htmlFor="sc-name" className="block text-nexus-muted font-medium mb-1">
+                Scenario Name
+              </label>
+              <Input
                 id="sc-name"
                 type="text"
                 value={params.scenario_name}
                 onChange={(e) => setParams({ ...params, scenario_name: e.target.value })}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-xs text-white"
               />
             </div>
 
             <div>
-              <label htmlFor="sc-type" className="block text-xs text-slate-300 mb-1">Disruption Type</label>
-              <select
+              <label htmlFor="sc-type" className="block text-nexus-muted font-medium mb-1">
+                Disruption Type
+              </label>
+              <Select
                 id="sc-type"
                 value={params.scenario_type}
                 onChange={(e) => setParams({ ...params, scenario_type: e.target.value })}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-xs text-white"
               >
                 <option value="SUPPLIER_FAILURE">Supplier Shutdown</option>
                 <option value="COMPONENT_SHORTAGE">Component Shortage</option>
@@ -145,73 +161,78 @@ export const ScenarioLabPage: React.FC = () => {
                 <option value="ALTERNATIVE_SUPPLIER">Alternative Supplier Activation</option>
                 <option value="DEMAND_FLUCTUATION">Demand Fluctuation</option>
                 <option value="COMBINED_DISRUPTION">Combined Disruption</option>
-              </select>
+              </Select>
             </div>
 
             <div>
-              <label htmlFor="sc-supplier" className="block text-xs text-slate-300 mb-1">Affected Supplier</label>
-              <select
+              <label htmlFor="sc-supplier" className="block text-nexus-muted font-medium mb-1">
+                Affected Supplier
+              </label>
+              <Select
                 id="sc-supplier"
                 value={params.affected_supplier_id || 'SUP-001'}
                 onChange={(e) => setParams({ ...params, affected_supplier_id: e.target.value })}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-xs text-white"
               >
                 <option value="SUP-001">SUP-001 — Pacific Silicon Foundry</option>
                 <option value="SUP-002">SUP-002 — Kyoto Precision Optics</option>
                 <option value="SUP-003">SUP-003 — Shenzhen High-Density PCB</option>
                 <option value="SUP-004">SUP-004 — Rheinland Advanced Polymers</option>
                 <option value="SUP-005">SUP-005 — Dongguan Lithium Cell</option>
-              </select>
+              </Select>
             </div>
 
             <div>
-              <label htmlFor="sc-days" className="block text-xs text-slate-300 mb-1">Duration (Days)</label>
-              <input
+              <label htmlFor="sc-days" className="block text-nexus-muted font-medium mb-1">
+                Duration (Days)
+              </label>
+              <Input
                 id="sc-days"
                 type="number"
                 min={1}
                 max={365}
                 value={params.disruption_duration_days}
                 onChange={(e) => setParams({ ...params, disruption_duration_days: Number(e.target.value) || 1 })}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-xs text-white"
               />
             </div>
 
             <div>
-              <label htmlFor="sc-demand" className="block text-xs text-slate-300 mb-1">Demand Fluctuation (%)</label>
-              <input
+              <label htmlFor="sc-demand" className="block text-nexus-muted font-medium mb-1">
+                Demand Fluctuation (%)
+              </label>
+              <Input
                 id="sc-demand"
                 type="number"
                 min={-90}
                 max={300}
                 value={params.demand_fluctuation_pct}
                 onChange={(e) => setParams({ ...params, demand_fluctuation_pct: Number(e.target.value) || 0 })}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-xs text-white"
               />
             </div>
 
             <div>
-              <label htmlFor="sc-price" className="block text-xs text-slate-300 mb-1">Material Price Surge (%)</label>
-              <input
+              <label htmlFor="sc-price" className="block text-nexus-muted font-medium mb-1">
+                Material Price Surge (%)
+              </label>
+              <Input
                 id="sc-price"
                 type="number"
                 min={-50}
                 max={500}
                 value={params.material_price_increase_pct}
                 onChange={(e) => setParams({ ...params, material_price_increase_pct: Number(e.target.value) || 0 })}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-xs text-white"
               />
             </div>
 
             <div>
-              <label htmlFor="sc-ship" className="block text-xs text-slate-300 mb-1">Expedited Freight ($)</label>
-              <input
+              <label htmlFor="sc-ship" className="block text-nexus-muted font-medium mb-1">
+                Expedited Freight ($)
+              </label>
+              <Input
                 id="sc-ship"
                 type="number"
                 min={0}
                 value={params.expedited_shipping_cost_usd}
                 onChange={(e) => setParams({ ...params, expedited_shipping_cost_usd: Number(e.target.value) || 0 })}
-                className="w-full rounded-lg bg-[#0B0F17] border border-[#1F2937] px-3 py-2 text-xs text-white"
               />
             </div>
 
@@ -221,46 +242,39 @@ export const ScenarioLabPage: React.FC = () => {
                 type="checkbox"
                 checked={params.alternative_supplier_available}
                 onChange={(e) => setParams({ ...params, alternative_supplier_available: e.target.checked })}
-                className="rounded border-slate-600"
+                className="h-4 w-4 rounded border-nexus-border"
               />
-              <label htmlFor="sc-alt" className="text-xs text-slate-200">
+              <label htmlFor="sc-alt" className="text-xs font-medium text-nexus-text">
                 Activate Alternative Supplier
               </label>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <Play className="h-3.5 w-3.5" />
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-nexus-border">
+            <Button type="submit" loading={loading}>
+              {!loading && <Play className="h-3.5 w-3.5" />}
               {loading ? 'Running Simulation...' : 'Run Scenario'}
-            </button>
-            <button
-              type="button"
-              onClick={handleAddToComparison}
-              className="px-3.5 py-2 rounded-lg bg-[#0B0F17] border border-[#1F2937] hover:border-slate-600 text-xs text-slate-200 inline-flex items-center gap-1.5"
-            >
+            </Button>
+            <Button variant="secondary" onClick={handleAddToComparison}>
               <Plus className="h-3.5 w-3.5" />
               Queue for Comparison ({queue.length})
-            </button>
-            <button
-              type="button"
-              onClick={handleCompare}
+            </Button>
+            <Button
+              variant="secondary"
               disabled={comparing || queue.length === 0}
-              className="px-3.5 py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs text-emerald-300 font-medium inline-flex items-center gap-1.5"
+              loading={comparing}
+              onClick={handleCompare}
             >
-              <GitCompare className="h-3.5 w-3.5" />
+              {!comparing && <GitCompare className="h-3.5 w-3.5 text-[var(--status-positive)]" />}
               {comparing ? 'Comparing...' : 'Compare Queued Scenarios'}
-            </button>
+            </Button>
           </div>
         </form>
       </Card>
 
       {loading && <LoadingState message="Executing deterministic stress test..." />}
 
+      {/* Step 3: Results & Propagation */}
       {result && (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -290,32 +304,40 @@ export const ScenarioLabPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card title="Baseline vs. Stressed Financial Impact ($ Millions)">
+            <Card title="2. Baseline vs. Stressed Financial Impact ($ Millions)">
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
-                    <XAxis dataKey="metric" tick={{ fill: '#94A3B8', fontSize: 11 }} />
-                    <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} unit="M" />
-                    <Tooltip contentStyle={{ backgroundColor: '#0B0F17', borderColor: '#1F2937', fontSize: 12 }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+                    <XAxis dataKey="metric" tick={{ fill: chartTheme.axisTick, fontSize: 11 }} />
+                    <YAxis tick={{ fill: chartTheme.axisTick, fontSize: 11 }} unit="M" />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: chartTheme.tooltipBg,
+                        borderColor: chartTheme.tooltipBorder,
+                        color: chartTheme.tooltipText,
+                        fontSize: 12,
+                        borderRadius: 8,
+                      }}
+                    />
                     <Legend />
-                    <Bar dataKey="Baseline" fill="#38BDF8" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Stressed" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Baseline" fill={chartTheme.primary} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Stressed" fill={chartTheme.critical} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </Card>
 
-            <Card title="Liquidity Assessment & Mitigation Options" subtitle={result.liquidity_impact_assessment}>
-              <ul className="list-disc list-inside text-xs text-slate-300 space-y-2 mb-4">
+            <Card title="3. Liquidity Assessment & Mitigation Options" subtitle={result.liquidity_impact_assessment}>
+              <ul className="list-disc list-inside text-xs text-nexus-text space-y-2 mb-4 leading-relaxed">
                 {result.mitigation_options.map((m, i) => (
                   <li key={i}>{m}</li>
                 ))}
               </ul>
               {propagation && (
-                <div className="pt-3 border-t border-[#1F2937] text-xs">
-                  <div className="text-slate-400 font-medium mb-1">Graph Propagation Summary</div>
-                  <p className="text-slate-300">{propagation.root_cause_summary}</p>
+                <div className="pt-3 border-t border-nexus-border text-xs space-y-1">
+                  <div className="text-nexus-muted font-semibold">Graph Propagation Chain</div>
+                  <p className="text-nexus-text leading-relaxed">{propagation.root_cause_summary}</p>
                 </div>
               )}
             </Card>
@@ -323,34 +345,50 @@ export const ScenarioLabPage: React.FC = () => {
         </>
       )}
 
+      {/* Step 4 & 5: Comparison & Assumptions */}
       {comparison && (
         <Card title="Side-by-Side Scenario Comparison" subtitle={comparison.comparison_summary}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-slate-400 border-b border-[#1F2937]">
-                <tr>
-                  <th className="py-2 pr-3 font-medium">Scenario</th>
-                  <th className="py-2 pr-3 font-medium">Downtime</th>
-                  <th className="py-2 pr-3 font-medium">Revenue Delta</th>
-                  <th className="py-2 pr-3 font-medium">Net Income Delta</th>
-                  <th className="py-2 pr-3 font-medium">Working Capital Delta</th>
-                  <th className="py-2 font-medium">Stressed Current Ratio</th>
+          <ResponsiveTable caption="Side-by-Side Scenario Comparison">
+            <thead className="bg-nexus-elevated text-nexus-muted border-b border-nexus-border">
+              <tr>
+                <th className="py-2.5 px-3 font-semibold">Scenario</th>
+                <th className="py-2.5 px-3 font-semibold">Downtime</th>
+                <th className="py-2.5 px-3 font-semibold">Revenue Delta</th>
+                <th className="py-2.5 px-3 font-semibold">Net Income Delta</th>
+                <th className="py-2.5 px-3 font-semibold">Working Capital Delta</th>
+                <th className="py-2.5 px-3 font-semibold">Stressed Current Ratio</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-nexus-border">
+              {comparison.scenarios.map((sc, idx) => (
+                <tr key={idx} className="hover:bg-nexus-hover transition-colors">
+                  <td className="py-2.5 px-3 font-semibold text-nexus-text">{sc.scenario_name}</td>
+                  <td className="py-2.5 px-3 font-mono text-nexus-muted tabular-nums">{sc.net_downtime_days}d</td>
+                  <td className="py-2.5 px-3 font-mono text-[var(--status-critical)] tabular-nums">
+                    {formatCurrency(sc.delta_revenue_usd, true)}
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-[var(--status-warning)] tabular-nums">
+                    {formatCurrency(sc.delta_net_income_usd, true)}
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-nexus-muted tabular-nums">
+                    {formatCurrency(sc.delta_working_capital_usd, true)}
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-nexus-text tabular-nums">
+                    {formatNumber(sc.stressed.current_ratio)}x
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1F2937]">
-                {comparison.scenarios.map((sc, idx) => (
-                  <tr key={idx}>
-                    <td className="py-2.5 pr-3 font-semibold text-white">{sc.scenario_name}</td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-300">{sc.net_downtime_days}d</td>
-                    <td className="py-2.5 pr-3 font-mono text-rose-400">{formatCurrency(sc.delta_revenue_usd, true)}</td>
-                    <td className="py-2.5 pr-3 font-mono text-amber-300">{formatCurrency(sc.delta_net_income_usd, true)}</td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-300">{formatCurrency(sc.delta_working_capital_usd, true)}</td>
-                    <td className="py-2.5 font-mono text-white">{formatNumber(sc.stressed.current_ratio)}x</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </ResponsiveTable>
+
+          {(comparison.assumptions?.length > 0 || comparison.missing_data?.length > 0) && (
+            <div className="mt-4 p-3 rounded-lg bg-nexus-elevated border border-nexus-border text-xs space-y-1 text-nexus-muted">
+              <div className="font-semibold text-nexus-text">5. Assumptions &amp; Missing Inputs</div>
+              {comparison.assumptions?.map((a, i) => (
+                <div key={i}>• {a}</div>
+              ))}
+            </div>
+          )}
         </Card>
       )}
     </div>

@@ -28,22 +28,27 @@ import {
   SupplierRiskReport,
 } from '../types';
 import {
+  AlertBanner,
+  Button,
   Card,
   EmptyState,
   ErrorBanner,
-  LoadingState,
+  OverviewSkeleton,
   ProvenanceBadge,
+  ResponsiveTable,
   StatCard,
   StatusBadge,
   formatCurrency,
   formatNumber,
 } from '../components/common/UI';
+import { useTheme } from '../context/ThemeContext';
 
 interface OverviewPageProps {
   onNavigate: (tab: NavTab) => void;
 }
 
 export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
+  const { chartTheme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [financial, setFinancial] = useState<FinancialAnalysisReport | null>(null);
@@ -79,7 +84,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
     loadData();
   }, []);
 
-  if (loading) return <LoadingState message="Loading enterprise risk intelligence..." />;
+  if (loading) return <OverviewSkeleton />;
   if (error) return <ErrorBanner message={error} onRetry={loadData} />;
 
   const highRiskSuppliers =
@@ -102,104 +107,100 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Executive Header Strip */}
-      <div className="rounded-xl bg-[#111827] border border-[#1F2937] p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div className="space-y-1">
-          <div className="text-xs font-mono text-sky-400 uppercase tracking-wider">
+      {/* Synthetic Demonstration Data Banner */}
+      <AlertBanner tone="info" title="Synthetic Enterprise Baseline:">
+        Metrics below reflect reproducible demonstration records for{' '}
+        <strong>{financial?.entity_name || 'Apex Global Technologies'}</strong> ({financial?.period || '2024-Q4'}).
+      </AlertBanner>
+
+      {/* Executive Header Card */}
+      <div
+        style={{ boxShadow: 'var(--shadow-card)' }}
+        className="rounded-xl bg-nexus-surface border border-nexus-border p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+      >
+        <div className="space-y-1.5 min-w-0">
+          <div className="text-[11px] font-mono text-nexus-accent uppercase tracking-wider font-semibold">
             {financial?.entity_name || 'Enterprise Workspace'} &bull; {financial?.period || 'Current Period'}
           </div>
-          <h2 className="text-xl font-bold text-white">Cross-Domain Financial &amp; Supply Chain Command</h2>
-          <p className="text-xs text-slate-400 max-w-2xl">
-            Live synthesis of deterministic financial ratios, supplier concentration (HHI), operational inventory buffers,
-            and multi-hop knowledge graph propagation.
+          <h2 className="text-lg sm:text-xl font-bold text-nexus-text tracking-tight">
+            Cross-Domain Financial &amp; Supply Chain Command
+          </h2>
+          <p className="text-xs sm:text-[13px] text-nexus-muted max-w-2xl leading-relaxed">
+            Real-time synthesis of deterministic liquidity ratios, supplier concentration (HHI), operational buffer
+            runways, and multi-hop knowledge graph exposure.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => onNavigate('investigations')}
-            className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium inline-flex items-center gap-1.5 transition"
-          >
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button size="sm" onClick={() => onNavigate('investigations')}>
             <Search className="h-3.5 w-3.5" />
             New Investigation
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('graph')}
-            className="px-3.5 py-2 rounded-lg bg-[#0B0F17] hover:bg-slate-800 text-slate-200 border border-[#1F2937] text-xs font-medium inline-flex items-center gap-1.5 transition"
-          >
-            <Share2 className="h-3.5 w-3.5 text-sky-400" />
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => onNavigate('graph')}>
+            <Share2 className="h-3.5 w-3.5 text-nexus-accent" />
             Explore Graph
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('scenarios')}
-            className="px-3.5 py-2 rounded-lg bg-[#0B0F17] hover:bg-slate-800 text-slate-200 border border-[#1F2937] text-xs font-medium inline-flex items-center gap-1.5 transition"
-          >
-            <Sliders className="h-3.5 w-3.5 text-amber-400" />
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => onNavigate('scenarios')}>
+            <Sliders className="h-3.5 w-3.5 text-[var(--status-warning)]" />
             Scenario Lab
-          </button>
+          </Button>
         </div>
       </div>
 
-      {/* KPI Grid */}
+      {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <StatCard
           label="Total Suppliers"
           value={String(suppliers?.total_suppliers ?? 0)}
           detail={`HHI: ${formatNumber(suppliers?.herfindahl_hirschman_index, 0)}`}
           badge={suppliers?.hhi_market_concentration}
-          icon={<Factory className="h-4 w-4 text-sky-400" />}
+          icon={<Factory className="h-4 w-4 text-nexus-accent" />}
         />
         <StatCard
           label="High-Risk Suppliers"
           value={String(highRiskSuppliers)}
           detail={`${suppliers?.single_source_count ?? 0} single-source vendors`}
           badge={highRiskSuppliers > 0 ? 'HIGH' : 'LOW'}
-          icon={<ShieldAlert className="h-4 w-4 text-amber-400" />}
+          icon={<ShieldAlert className="h-4 w-4 text-[var(--status-warning)]" />}
         />
         <StatCard
           label="Min Inventory Buffer"
           value={`${formatNumber(operational?.minimum_days_of_supply, 1)}d`}
-          detail={operational?.critical_bottleneck_part || 'No bottleneck detected'}
+          detail={operational?.critical_bottleneck_part || 'No bottleneck'}
           badge={operational && operational.minimum_days_of_supply < 20 ? 'CRITICAL' : 'MODERATE'}
-          icon={<Cpu className="h-4 w-4 text-sky-400" />}
+          icon={<Cpu className="h-4 w-4 text-nexus-accent" />}
         />
         <StatCard
           label="Scenario Exposure"
           value={formatCurrency(propagation?.total_financial_exposure_usd, true)}
           detail={propagation?.origin_supplier_name || '45d Tier-1 halt'}
           badge="ELEVATED"
-          icon={<DollarSign className="h-4 w-4 text-rose-400" />}
+          icon={<DollarSign className="h-4 w-4 text-[var(--status-critical)]" />}
         />
         <StatCard
           label="Financial Risk Score"
           value={`${formatNumber(financial?.composite_financial_risk_score, 1)}`}
-          detail={`Current Ratio: ${formatNumber(financial?.liquidity.current_ratio.value)}`}
+          detail={`Current Ratio: ${formatNumber(financial?.liquidity.current_ratio.value)}x`}
           badge={financial?.risk_level}
-          icon={<DollarSign className="h-4 w-4 text-emerald-400" />}
+          icon={<DollarSign className="h-4 w-4 text-[var(--status-positive)]" />}
         />
         <StatCard
           label="Investigations"
           value={String(investigations.length)}
           detail={`${investigations.filter((i) => i.status === 'COMPLETED').length} completed`}
-          icon={<Search className="h-4 w-4 text-slate-400" />}
+          icon={<Search className="h-4 w-4 text-nexus-muted" />}
         />
       </div>
 
-      {/* Charts Row */}
+      {/* Financial & Operational Analytical Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card
           title="Supplier Criticality & Spend Concentration"
-          subtitle="Criticality score (0–100) vs. annual spend share (%)"
+          subtitle="Criticality index (0–100) vs. annual procurement spend share (%)"
           action={
-            <button
-              type="button"
-              onClick={() => onNavigate('suppliers')}
-              className="text-xs text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
-            >
+            <Button variant="ghost" size="sm" onClick={() => onNavigate('suppliers')}>
               Details <ArrowRight className="h-3 w-3" />
-            </button>
+            </Button>
           }
         >
           {supplierChartData.length === 0 ? (
@@ -207,16 +208,27 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
           ) : (
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={supplierChartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
-                  <XAxis dataKey="name" tick={{ fill: '#94A3B8', fontSize: 11 }} />
-                  <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#0B0F17', borderColor: '#1F2937', fontSize: 12 }}
-                    labelStyle={{ color: '#F8FAFC' }}
+                <BarChart data={supplierChartData} margin={{ top: 8, right: 12, left: -12, bottom: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fill: chartTheme.axisTick, fontSize: 10 }}
+                    interval={0}
+                    angle={-12}
+                    textAnchor="end"
                   />
-                  <Bar dataKey="criticality" name="Criticality Score" fill="#38BDF8" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="spendShare" name="Spend Share (%)" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                  <YAxis tick={{ fill: chartTheme.axisTick, fontSize: 11 }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: chartTheme.tooltipBg,
+                      borderColor: chartTheme.tooltipBorder,
+                      color: chartTheme.tooltipText,
+                      fontSize: 12,
+                      borderRadius: 8,
+                    }}
+                  />
+                  <Bar dataKey="criticality" name="Criticality Score" fill={chartTheme.primary} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="spendShare" name="Spend Share (%)" fill={chartTheme.warning} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -225,15 +237,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
 
         <Card
           title="Inventory Buffer vs. Lead-Time Exposure"
-          subtitle="Days of supply compared against uncovered lead-time gap (days)"
+          subtitle="Days of supply compared against uncovered reorder lead-time gap (days)"
           action={
-            <button
-              type="button"
-              onClick={() => onNavigate('operations')}
-              className="text-xs text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
-            >
+            <Button variant="ghost" size="sm" onClick={() => onNavigate('operations')}>
               Details <ArrowRight className="h-3 w-3" />
-            </button>
+            </Button>
           }
         >
           {inventoryChartData.length === 0 ? (
@@ -241,16 +249,21 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
           ) : (
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={inventoryChartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
-                  <XAxis dataKey="name" tick={{ fill: '#94A3B8', fontSize: 11 }} />
-                  <YAxis tick={{ fill: '#94A3B8', fontSize: 11 }} unit="d" />
+                <BarChart data={inventoryChartData} margin={{ top: 8, right: 12, left: -12, bottom: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+                  <XAxis dataKey="name" tick={{ fill: chartTheme.axisTick, fontSize: 11 }} />
+                  <YAxis tick={{ fill: chartTheme.axisTick, fontSize: 11 }} unit="d" />
                   <Tooltip
-                    contentStyle={{ backgroundColor: '#0B0F17', borderColor: '#1F2937', fontSize: 12 }}
-                    labelStyle={{ color: '#F8FAFC' }}
+                    contentStyle={{
+                      backgroundColor: chartTheme.tooltipBg,
+                      borderColor: chartTheme.tooltipBorder,
+                      color: chartTheme.tooltipText,
+                      fontSize: 12,
+                      borderRadius: 8,
+                    }}
                   />
-                  <Bar dataKey="daysOfSupply" name="Days of Supply" fill="#10B981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="leadTimeExposure" name="Lead-Time Gap (d)" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="daysOfSupply" name="Days of Supply" fill={chartTheme.positive} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="leadTimeExposure" name="Lead-Time Gap (d)" fill={chartTheme.critical} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -263,53 +276,49 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
         title="Cross-Domain Risk Propagation Path"
         subtitle={propagation?.root_cause_summary || 'Trace how a supplier shock cascades into corporate liquidity.'}
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate('graph')}
-            className="text-xs text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
-          >
+          <Button variant="ghost" size="sm" onClick={() => onNavigate('graph')}>
             Inspect in Knowledge Graph <ArrowRight className="h-3 w-3" />
-          </button>
+          </Button>
         }
       >
         {!propagation || propagation.propagation_chain.length === 0 ? (
           <EmptyState title="No Propagation Path" description="Run a propagation trace from the Knowledge Graph." />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-3">
             {propagation.propagation_chain.map((hop) => (
               <div
                 key={`${hop.hop_order}-${hop.entity_id}`}
-                className="p-3 rounded-lg bg-[#0B0F17] border border-[#1F2937] flex flex-col justify-between gap-2"
+                className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border flex flex-col justify-between gap-2 min-w-0"
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-mono text-sky-400 uppercase">{hop.domain}</span>
+                  <span className="text-[10px] font-mono font-semibold text-nexus-accent uppercase truncate">
+                    {hop.domain}
+                  </span>
                   <ProvenanceBadge type={hop.provenance_type} />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-white truncate" title={hop.entity_name}>
+                  <div className="text-xs font-semibold text-nexus-text truncate" title={hop.entity_name}>
                     {hop.entity_name}
                   </div>
-                  <div className="text-[11px] text-amber-300 font-mono mt-1">{hop.quantitative_delta}</div>
+                  <div className="text-[11px] text-[var(--status-warning)] font-mono font-semibold mt-1 tabular-nums">
+                    {hop.quantitative_delta}
+                  </div>
                 </div>
-                <p className="text-[11px] text-slate-400 line-clamp-2">{hop.metric_impact}</p>
+                <p className="text-[11px] text-nexus-muted line-clamp-2 leading-relaxed">{hop.metric_impact}</p>
               </div>
             ))}
           </div>
         )}
       </Card>
 
-      {/* Recent Investigations */}
+      {/* Recent Multi-Agent Investigations */}
       <Card
         title="Recent Multi-Agent Investigations"
-        subtitle="Persisted investigations executed through the LangGraph orchestration pipeline"
+        subtitle="Persisted investigations coordinated through the LangGraph workflow"
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate('investigations')}
-            className="text-xs text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
-          >
+          <Button variant="ghost" size="sm" onClick={() => onNavigate('investigations')}>
             Open Workspace <ArrowRight className="h-3 w-3" />
-          </button>
+          </Button>
         }
       >
         {investigations.length === 0 ? (
@@ -317,46 +326,40 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
             title="No Investigations Yet"
             description="Launch an investigation to coordinate Financial, Supplier, Operational, Scenario, Critic, and Report agents."
             action={
-              <button
-                type="button"
-                onClick={() => onNavigate('investigations')}
-                className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
-              >
+              <Button size="sm" onClick={() => onNavigate('investigations')}>
                 Start First Investigation
-              </button>
+              </Button>
             }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-slate-400 border-b border-[#1F2937]">
-                <tr>
-                  <th className="py-2.5 pr-4 font-medium">Title</th>
-                  <th className="py-2.5 pr-4 font-medium">Target Entity</th>
-                  <th className="py-2.5 pr-4 font-medium">Status</th>
-                  <th className="py-2.5 pr-4 font-medium">Risk Level</th>
-                  <th className="py-2.5 font-medium">Updated</th>
+          <ResponsiveTable caption="Recent Multi-Agent Investigations">
+            <thead className="bg-nexus-elevated text-nexus-muted border-b border-nexus-border">
+              <tr>
+                <th className="py-2.5 px-3 font-semibold">Title</th>
+                <th className="py-2.5 px-3 font-semibold">Target Entity</th>
+                <th className="py-2.5 px-3 font-semibold">Status</th>
+                <th className="py-2.5 px-3 font-semibold">Risk Level</th>
+                <th className="py-2.5 px-3 font-semibold">Updated</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-nexus-border">
+              {investigations.slice(0, 5).map((inv) => (
+                <tr key={inv.id} className="hover:bg-nexus-hover transition-colors">
+                  <td className="py-2.5 px-3 font-medium text-nexus-text">{inv.title}</td>
+                  <td className="py-2.5 px-3 text-nexus-muted">{inv.target_entity}</td>
+                  <td className="py-2.5 px-3">
+                    <StatusBadge status={inv.status} />
+                  </td>
+                  <td className="py-2.5 px-3">
+                    {inv.risk_level ? <StatusBadge status={inv.risk_level} /> : <span className="text-nexus-muted">—</span>}
+                  </td>
+                  <td className="py-2.5 px-3 text-nexus-muted font-mono tabular-nums">
+                    {new Date(inv.updated_at).toLocaleDateString()}
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1F2937]">
-                {investigations.slice(0, 5).map((inv) => (
-                  <tr key={inv.id} className="hover:bg-[#0B0F17]/60">
-                    <td className="py-2.5 pr-4 font-medium text-white">{inv.title}</td>
-                    <td className="py-2.5 pr-4 text-slate-300">{inv.target_entity}</td>
-                    <td className="py-2.5 pr-4">
-                      <StatusBadge status={inv.status} />
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      {inv.risk_level ? <StatusBadge status={inv.risk_level} /> : <span className="text-slate-500">—</span>}
-                    </td>
-                    <td className="py-2.5 text-slate-400 font-mono">
-                      {new Date(inv.updated_at).toLocaleDateString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </ResponsiveTable>
         )}
       </Card>
     </div>

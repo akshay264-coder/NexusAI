@@ -1,28 +1,34 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+      },
       colors: {
         nexus: {
-          bg: "#0B0F17",
-          card: "#111827",
-          cardHover: "#162032",
-          border: "#1F2937",
-          accent: "#2563EB",
-          accentHover: "#1D4ED8",
-          electric: "#38BDF8",
-          textPrimary: "#F8FAFC",
-          textSecondary: "#94A3B8",
-          success: "#10B981",
-          warning: "#F59E0B",
-          danger: "#EF4444",
-        }
-      }
+          canvas: "var(--bg-canvas)",
+          surface: "var(--bg-surface)",
+          elevated: "var(--bg-elevated)",
+          hover: "var(--bg-hover)",
+          border: "var(--border-subtle)",
+          borderStrong: "var(--border-strong)",
+          text: "var(--text-primary)",
+          muted: "var(--text-secondary)",
+          accent: "var(--accent-primary)",
+          accentHover: "var(--accent-hover)",
+          positive: "var(--status-positive)",
+          warning: "var(--status-warning)",
+          critical: "var(--status-critical)",
+        },
+      },
     },
   },
   plugins: [],
-}
+};
