@@ -1,0 +1,82 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: nexusai-backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DEBUG: ${DEBUG:-false}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:///./data/nexusai.db}
+      NEXUS_DEMO_MODE: ${NEXUS_DEMO_MODE:-true}
+      DEFAULT_LLM_PROVIDER: ${DEFAULT_LLM_PROVIDER:-demo}
+      ALLOW_LIVE_FALLBACK_TO_DEMO: ${ALLOW_LIVE_FALLBACK_TO_DEMO:-false}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in your .env file before starting Compose}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-["http://localhost:8080","http://localhost:3000"]}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      UPLOAD_STORAGE_DIR: /app/data/uploads
+    ports:
+      - "8000:8000"
+    volumes:
+      - nexusai_data:/app/data
+      - nexusai_backups:/app/backups
+    networks:
+      - nexusai-internal
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: nexusai-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    networks:
+      - nexusai-internal
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: nexusai-postgres
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nexusai
+      POSTGRES_USER: ${POSTGRES_USER:-nexus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env when using the postgres profile}
+    volumes:
+      - nexusai_pgdata:/var/lib/postgresql/data
+    networks:
+      - nexusai-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexus} -d nexusai"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  nexusai_data:
+  nexusai_backups:
+  nexusai_pgdata:
+
+networks:
+  nexusai-internal:
+    driver: bridge

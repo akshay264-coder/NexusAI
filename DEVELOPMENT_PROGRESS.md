@@ -172,3 +172,14 @@
 - [x] **Research Reports** (`PHASE_7_EVALUATION_REPORT.md`, `PHASE_7_FINAL_REPORT.md`).
 - [x] **Verification:** Backend **51 / 51 tests passed** (8.54s), Frontend **7 / 7 Vitest passed**, Vite production build passed.
 - [x] Phase 7 signed off.
+
+### Phase 8: Production Hardening, Security, Performance & Deployment (Completed)
+- [x] **Security Audit** (`PHASE_8_AUDIT.md`, `PHASE_8_SECURITY_REPORT.md`): Documented auth, RBAC, DB migration, job persistence, LLM provider, and frontend bundle gaps and remediations.
+- [x] **Authentication & RBAC** (`backend/app/security/auth.py`, `backend/app/api/v1/auth.py`, `backend/app/security/middleware.py`): Argon2id hashing, 30m JWT access + 7d refresh rotation, `RevokedToken` DB revocation, first-user bootstrap `ADMIN` + mass-assignment guard, server-side `ADMIN`/`ANALYST`/`VIEWER` `require_roles` enforcement, security headers, 26 MB payload cap, and sliding-window IP rate limiting.
+- [x] **Upload Hardening & Persistent Documents/Jobs** (`backend/app/rag/ingestion.py`, `backend/app/api/v1/documents.py`, `backend/app/services/jobs.py`, `backend/app/api/v1/jobs.py`): `sanitize_filename`, `%PDF-` / UTF-8 JSON / null-byte validation, UUID storage under `UPLOAD_STORAGE_DIR`, DB `DocumentRecord` + `BackgroundJob` persistence.
+- [x] **Alembic Migrations & Backup/Recovery** (`alembic.ini`, `backend/alembic/versions/001_baseline.py`, `scripts/backup_restore.py`): Versioned schema migrations tested on clean SQLite + online SQLite snapshot, graph JSON, uploads, and `experiment_runs` archive/restore with SHA-256 verification.
+- [x] **LLM Provider Hardening & Observability** (`backend/app/core/llm_provider.py`, `backend/app/api/v1/health.py`, `backend/app/security/middleware.py`): `check_health()`, bounded retries, fail-closed `LLMProviderError` when `ALLOW_LIVE_FALLBACK_TO_DEMO=false`, transparent `MODEL_PRICING_PER_1K_TOKENS` cost estimation, `/health/live`, `/health/ready`, and structured JSON access logs with `X-Request-ID`.
+- [x] **Frontend Bundle Splitting, Error Boundary & Auth UI** (`frontend/src/App.tsx`, `ErrorBoundary.tsx`, `AuthModal.tsx`, `Header.tsx`, `services/api.ts`): Reduced initial entry chunk (`dist/assets/index-*.js`) to `178.72 kB` (`55.69 kB` gzip) via `React.lazy` + `<Suspense>`, added automatic 401 refresh-token retry, React `ErrorBoundary`, and Sign-In/Register modal.
+- [x] **Container Deployment & Guides** (`backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`, `.dockerignore`, `.env.example`, `DEPLOYMENT_GUIDE.md`): Multi-stage Dockerfiles, internal network, persistent volumes, and compose configuration (YAML validated via PyYAML; Docker daemon not installed in local Windows workspace).
+- [x] **Phase 8 Verification:** Backend **58 / 58 Pytest passed**, Frontend **7 / 7 Vitest passed**, `tsc && vite build` passed (0 TypeScript errors), secret scan clean.
+- [x] Phase 8 signed off.

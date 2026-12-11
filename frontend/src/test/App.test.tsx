@@ -254,17 +254,23 @@ beforeEach(() => {
 describe('NexusAI Frontend Phase 6', () => {
   it('renders Overview dashboard with real API metrics and handles error state', async () => {
     render(<App />);
-    await waitFor(() => {
-      expect(screen.getByText('Cross-Domain Financial & Supply Chain Command')).toBeInTheDocument();
-      expect(screen.getByText('$18.75M')).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('Cross-Domain Financial & Supply Chain Command')).toBeInTheDocument();
+        expect(screen.getByText('$18.75M')).toBeInTheDocument();
+      },
+      { timeout: 10000 }
+    );
 
     vi.mocked(api.fetchFinancialAnalysis).mockRejectedValueOnce(new Error('API unreachable'));
     fireEvent.click(screen.getByRole('button', { name: /Financial Intelligence/i }));
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('API unreachable');
-    });
-  });
+    await waitFor(
+      () => {
+        expect(screen.getByRole('alert')).toHaveTextContent('API unreachable');
+      },
+      { timeout: 5000 }
+    );
+  }, 15000);
 
   it('renders Financial metrics and discloses unavailable ROE without treating as zero', async () => {
     render(<App />);
@@ -290,9 +296,12 @@ describe('NexusAI Frontend Phase 6', () => {
   it('loads Knowledge Graph Explorer, selects node, and highlights trace', async () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Knowledge Graph/i }));
-    await waitFor(() => {
-      expect(screen.getByText('Pacific Silicon Foundry')).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('Pacific Silicon Foundry')).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
     fireEvent.click(screen.getByText('Pacific Silicon Foundry'));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Trace downstream paths/i })).toBeInTheDocument();
@@ -346,7 +355,8 @@ describe('NexusAI Frontend Phase 6', () => {
 
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Scenario Lab/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Run Scenario/i }));
+    const runScenarioBtn = await screen.findByRole('button', { name: /Run Scenario/i }, { timeout: 5000 });
+    fireEvent.click(runScenarioBtn);
     await waitFor(() => {
       expect(screen.getByText('15 days')).toBeInTheDocument();
       expect(screen.getByText('-$18.75M')).toBeInTheDocument();
@@ -371,7 +381,8 @@ describe('NexusAI Frontend Phase 6', () => {
 
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Start Investigation/i }));
+    const startInvBtn = await screen.findByRole('button', { name: /Start Investigation/i }, { timeout: 5000 });
+    fireEvent.click(startInvBtn);
     await waitFor(() => {
       expect(api.createInvestigation).toHaveBeenCalled();
       expect(api.runInvestigation).toHaveBeenCalledWith('INV-123', true);

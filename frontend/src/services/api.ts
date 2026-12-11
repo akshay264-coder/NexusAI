@@ -30,6 +30,9 @@ import {
 
 export const API_BASE = '/api/v1';
 
+const ACCESS_KEY = 'nexus_access_token';
+const REFRESH_KEY = 'nexus_refresh_token';
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -38,8 +41,63 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, init);
+export function getStoredAccessToken(): string | null {
+  try {
+    return localStorage.getItem(ACCESS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthTokens(access: string | null, refresh: string | null) {
+  try {
+    if (access) localStorage.setItem(ACCESS_KEY, access);
+    else localStorage.removeItem(ACCESS_KEY);
+    if (refresh) localStorage.setItem(REFRESH_KEY, refresh);
+    else localStorage.removeItem(REFRESH_KEY);
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+async function tryRefreshToken(): Promise<boolean> {
+  try {
+    const refresh = localStorage.getItem(REFRESH_KEY);
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ refresh_token: refresh }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    setAuthTokens(data.access_token, data.refresh_token);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit, retryOn401 = true): Promise<T> {
+  const token = getStoredAccessToken();
+  const headers = new Headers(init?.headers || {});
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
+
+  if (res.status === 401 && retryOn401 && !path.startsWith('/auth/')) {
+    const refreshed = await tryRefreshToken();
+    if (refreshed) {
+      return request<T>(path, init, false);
+    }
+  }
+
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
@@ -233,4 +291,41 @@ export const api = {
 
   runAblations: (): Promise<AblationComparisonItem[]> =>
     request<AblationComparisonItem[]>('/evaluation/ablations/run', { method: 'POST' }),
+
+  // Authentication & RBAC
+  register: (payload: {
+    email: string;
+    full_name: string;
+    password: string;
+    requested_role?: string;
+  }) =>
+    request('/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  login: async (email: string, password: string) => {
+    const data = await request<{ access_token: string; refresh_token: string; user: Record<string, unknown> }>(
+      '/auth/login',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      },
+      false
+    );
+    setAuthTokens(data.access_token, data.refresh_token);
+    return data;
+  },
+
+  logout: async () => {
+    try {
+      await request('/auth/logout', { method: 'POST' }, false);
+    } finally {
+      setAuthTokens(null, null);
+    }
+  },
+
+  fetchMe: () => request<{ id: string; email: string; full_name: string; role: string; permissions: string[] }>('/auth/me'),
 };

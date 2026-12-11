@@ -1,13 +1,17 @@
 from typing import List, Dict, Any
-from fastapi import APIRouter, HTTPException, Body
+from fastapi import APIRouter, Depends, HTTPException, Body
+from backend.app.models.investigation import User
 from backend.app.schemas.rag import ConnectorStatus, ConnectorSyncRequest
 from backend.app.connectors.sources import CONNECTOR_REGISTRY
+from backend.app.security.auth import UserRole, require_roles
 
 router = APIRouter(prefix="/connectors", tags=["External Data Connectors"])
 
 
 @router.get("/status", response_model=List[ConnectorStatus])
-def get_connectors_status():
+def get_connectors_status(
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Retrieve operational status, availability, and sync timestamps for all external data connectors."""
     return [connector.get_status() for connector in CONNECTOR_REGISTRY.values()]
 
@@ -16,6 +20,7 @@ def get_connectors_status():
 def sync_connector(
     source: str,
     payload: ConnectorSyncRequest = Body(default_factory=ConnectorSyncRequest),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
 ):
     """Trigger data synchronization from an external data source (sec-edgar, un-comtrade, open-supply-hub, world-bank)."""
     norm_source = source.lower().strip()

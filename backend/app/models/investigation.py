@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Text, DateTime, Float, ForeignKey, JSON
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import relationship
 from backend.app.core.database import Base
 
@@ -140,3 +140,60 @@ class ExperimentCaseResult(Base):
     created_at = Column(DateTime(timezone=True), default=get_utc_now)
 
     experiment = relationship("ExperimentRun", back_populates="case_results")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    email = Column(String(255), unique=True, index=True, nullable=False)
+    full_name = Column(String(255), nullable=False)
+    hashed_password = Column(String(255), nullable=False)
+    role = Column(String(32), nullable=False, default="VIEWER")  # ADMIN, ANALYST, VIEWER
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
+class RevokedToken(Base):
+    __tablename__ = "revoked_tokens"
+
+    jti = Column(String(64), primary_key=True)
+    token_type = Column(String(20), nullable=False)  # access | refresh
+    revoked_at = Column(DateTime(timezone=True), default=get_utc_now)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+
+
+class DocumentRecord(Base):
+    __tablename__ = "documents"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    original_filename = Column(String(255), nullable=False)
+    safe_storage_name = Column(String(255), nullable=False)
+    file_type = Column(String(20), nullable=False)
+    file_size_bytes = Column(Integer, nullable=False)
+    content_hash = Column(String(64), index=True, nullable=False)
+    total_chunks = Column(Integer, nullable=False, default=0)
+    total_pages_or_rows = Column(Integer, nullable=True)
+    status = Column(String(32), nullable=False, default="PROCESSED")
+    entity_association = Column(String(255), nullable=True)
+    document_class = Column(String(64), nullable=False)
+    uploaded_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
+class BackgroundJob(Base):
+    __tablename__ = "background_jobs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    job_type = Column(String(64), index=True, nullable=False)  # INVESTIGATION, EVALUATION, CONNECTOR_SYNC
+    target_id = Column(String(64), index=True, nullable=True)
+    idempotency_key = Column(String(128), index=True, nullable=True)
+    status = Column(String(32), index=True, nullable=False, default="QUEUED")  # QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED
+    retry_count = Column(Integer, nullable=False, default=0)
+    max_retries = Column(Integer, nullable=False, default=2)
+    error_message = Column(Text, nullable=True)
+    result_summary = Column(JSON, nullable=True)
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)

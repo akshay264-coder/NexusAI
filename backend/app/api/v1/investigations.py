@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from fastapi.responses import StreamingResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.core.database import get_db, SessionLocal
 from backend.app.models.investigation import (
@@ -13,7 +13,10 @@ from backend.app.models.investigation import (
     EvidenceItem,
     SimulationRun,
     Recommendation,
+    User,
 )
+from backend.app.security.auth import UserRole, require_roles
+from backend.app.services.jobs import BackgroundJobManager
 from backend.app.schemas.investigation import (
     InvestigationCreate,
     InvestigationRead,
@@ -64,7 +67,13 @@ def _init_graph_state(inv: Investigation, payload: InvestigationCreate) -> Inves
     }
 
 
-def _run_and_persist(inv_id: str, state: InvestigationState):
+def _open_session(db_bind=None) -> Session:
+    if db_bind is not None:
+        return sessionmaker(autocommit=False, autoflush=False, bind=db_bind)()
+    return SessionLocal()
+
+
+def _run_and_persist(inv_id: str, state: InvestigationState, db_bind=None):
     """Execute LangGraph workflow and persist all agent tasks, evidence, and recommendations to DB."""
     try:
         RUNNING_INVESTIGATIONS[inv_id]["status"] = "RUNNING"
@@ -73,7 +82,7 @@ def _run_and_persist(inv_id: str, state: InvestigationState):
         RUNNING_INVESTIGATIONS[inv_id]["status"] = "COMPLETED"
 
         # Persist to database
-        with SessionLocal() as db:
+        with _open_session(db_bind) as db:
             inv = db.query(Investigation).filter(Investigation.id == inv_id).first()
             if inv:
                 inv.status = final_state.get("investigation_status", "COMPLETED")
@@ -150,7 +159,7 @@ def _run_and_persist(inv_id: str, state: InvestigationState):
     except Exception as e:
         RUNNING_INVESTIGATIONS[inv_id]["status"] = "FAILED"
         RUNNING_INVESTIGATIONS[inv_id]["error"] = str(e)
-        with SessionLocal() as db:
+        with _open_session(db_bind) as db:
             inv = db.query(Investigation).filter(Investigation.id == inv_id).first()
             if inv:
                 inv.status = "FAILED"
@@ -161,8 +170,21 @@ def _run_and_persist(inv_id: str, state: InvestigationState):
 # API CONTROLLERS
 # ---------------------------------------------------------------------------
 
+@router.get("", response_model=List[InvestigationRead])
+def list_investigations(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
+    """List persisted investigations ordered by creation timestamp."""
+    return db.query(Investigation).order_by(Investigation.created_at.desc()).all()
+
+
 @router.post("", response_model=InvestigationRead)
-def create_investigation(payload: InvestigationCreate, db: Session = Depends(get_db)):
+def create_investigation(
+    payload: InvestigationCreate,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
+):
     """Create a new risk investigation entity in the database."""
     inv = Investigation(
         title=payload.title,
@@ -184,13 +206,29 @@ def create_investigation(payload: InvestigationCreate, db: Session = Depends(get
     return inv
 
 
+def _run_and_persist_job(inv_id: str, state: InvestigationState, job_id: Optional[str] = None, db_bind=None):
+    with _open_session(db_bind) as db:
+        if job_id:
+            BackgroundJobManager.mark_running(db, job_id)
+    _run_and_persist(inv_id, state, db_bind=db_bind)
+    with _open_session(db_bind) as db:
+        if job_id:
+            st = RUNNING_INVESTIGATIONS.get(inv_id, {}).get("status", "COMPLETED")
+            if st == "FAILED":
+                BackgroundJobManager.mark_failed(db, job_id, RUNNING_INVESTIGATIONS.get(inv_id, {}).get("error", "Execution failed"))
+            else:
+                BackgroundJobManager.mark_completed(db, job_id, {"investigation_id": inv_id, "status": st})
+
+
 @router.post("/{id}/run")
 def run_investigation(
     id: str,
     background_tasks: BackgroundTasks,
+    async_mode: bool = False,
     db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
 ):
-    """Trigger the LangGraph supervisor workflow for the investigation."""
+    """Trigger the LangGraph supervisor workflow for the investigation with persistent job tracking."""
     inv = db.query(Investigation).filter(Investigation.id == id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Investigation not found")
@@ -207,19 +245,47 @@ def run_investigation(
             "state": _init_graph_state(inv, create_payload),
         }
 
-    state = RUNNING_INVESTIGATIONS[id]["state"]
-    # Run synchronously or in background
-    _run_and_persist(id, state)
+    job, is_new = BackgroundJobManager.enqueue_or_get(
+        db=db,
+        job_type="INVESTIGATION",
+        target_id=id,
+        idempotency_key=f"inv-run:{id}",
+    )
+    if not is_new and async_mode:
+        return {
+            "investigation_id": id,
+            "job_id": job.id,
+            "status": job.status,
+            "message": "Investigation job already active.",
+        }
 
+    state = RUNNING_INVESTIGATIONS[id]["state"]
+    db_bind = db.get_bind() if hasattr(db, "get_bind") else None
+    if async_mode and background_tasks is not None:
+        RUNNING_INVESTIGATIONS[id]["status"] = "RUNNING"
+        background_tasks.add_task(_run_and_persist_job, id, state, job.id, db_bind)
+        return {
+            "investigation_id": id,
+            "job_id": job.id,
+            "status": "RUNNING",
+            "message": "LangGraph multi-agent orchestration queued in background.",
+        }
+
+    _run_and_persist_job(id, state, job.id, db_bind=db_bind)
     return {
         "investigation_id": id,
+        "job_id": job.id,
         "status": RUNNING_INVESTIGATIONS[id]["status"],
         "message": "LangGraph multi-agent orchestration executed successfully.",
     }
 
 
 @router.get("/{id}/status")
-def get_investigation_status(id: str, db: Session = Depends(get_db)):
+def get_investigation_status(
+    id: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Retrieve live status, current phase, and active subtasks."""
     if id in RUNNING_INVESTIGATIONS:
         state = RUNNING_INVESTIGATIONS[id].get("state", {})
@@ -248,7 +314,11 @@ def get_investigation_status(id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{id}/agents")
-def get_agent_execution_logs(id: str, db: Session = Depends(get_db)):
+def get_agent_execution_logs(
+    id: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Retrieve detailed agent task execution history and observability metrics."""
     if id in RUNNING_INVESTIGATIONS:
         state = RUNNING_INVESTIGATIONS[id].get("state", {})
@@ -275,7 +345,11 @@ def get_agent_execution_logs(id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{id}/results")
-def get_investigation_results(id: str, db: Session = Depends(get_db)):
+def get_investigation_results(
+    id: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Retrieve full structured results including final executive report and cross-domain findings."""
     if id in RUNNING_INVESTIGATIONS and RUNNING_INVESTIGATIONS[id].get("state"):
         state = RUNNING_INVESTIGATIONS[id]["state"]
@@ -330,7 +404,10 @@ def get_investigation_results(id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{id}/stream")
-async def stream_investigation_events(id: str):
+async def stream_investigation_events(
+    id: str,
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Server-Sent Events (SSE) stream providing real-time execution logs as agents progress."""
     async def event_generator():
         last_logged = 0

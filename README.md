@@ -26,10 +26,10 @@ NexusAI deploys a **Supervisor Agent** and six specialized agents:
 1. **Supervisor / Orchestrator Agent**: Decomposes natural-language investigation directives, coordinates task delegation, merges findings, detects contradictions, and enforces completion criteria.
 2. **Financial Intelligence Agent**: Computes deterministic liquidity ratios (Current, Quick, Cash), Altman Z-score solvency, cash conversion cycles (DSO, DIO, DPO), and translates supply shock into dollar exposure.
 3. **Supplier Intelligence Agent**: Analyzes supplier concentration via the Herfindahl-Hirschman Index (HHI), flags single-source dependencies, audits lead-time variances, and evaluates geographic risk.
-4. **Operational Intelligence Agent**: Evaluates safety stock buffers, daily burn rates, stockout horizons, logistics choke points, and plant capacity bottlenecks.
+4. **Operational Intelligence Agent**: Evaluations of safety stock buffers, daily burn rates, stockout horizons, logistics choke points, and plant capacity bottlenecks.
 5. **Scenario Simulation Agent**: Executes deterministic shock simulations (e.g., a 45-day facility halt), comparing baseline vs. stressed metrics across working capital and downtime.
 6. **Critic / Verification Agent**: Audits every factual claim against retrieved evidence, flags unsupported assertions, verifies arithmetic consistency, and assigns confidence ratings.
-7. **Intelligence Report Agent**: Synthesizes verified findings into executive summaries, prioritized mitigation matrices with human-in-the-loop (HITL) approval gates, and downloadable PDF reports.
+7. **Intelligence Report Agent**: Synthesizes verified findings into executive summaries, prioritized mitigation matrices with human-in-the-loop (HITL) approval gates, and downloadable structured/PDF reports.
 
 ---
 
@@ -45,70 +45,76 @@ $$\text{Supplier Disruption} \longrightarrow \text{Material Shortage} \longright
 ```
 NexusAI/
 ├── backend/
+│   ├── alembic/             # Database schema migrations
 │   ├── app/
-│   │   ├── api/v1/          # REST & streaming endpoints (health, investigations, scenarios, etc.)
-│   │   ├── core/            # App settings, DB session factory, security
+│   │   ├── api/v1/          # Authenticated REST & SSE endpoints (health, auth, analytics, investigations, graph, scenarios, evaluation, jobs)
+│   │   ├── core/            # Settings, sync SQLAlchemy DB, hardened LLM provider
+│   │   ├── security/        # Argon2id hashing, JWT rotation/revocation, RBAC & middleware
+│   │   ├── services/        # Persistent BackgroundJobManager
 │   │   ├── models/          # SQLAlchemy ORM schemas
 │   │   ├── schemas/         # Pydantic validation schemas
 │   │   ├── agents/          # LangGraph multi-agent implementations
-│   │   ├── simulation/      # Deterministic mathematical shock simulator
-│   │   ├── knowledge_graph/ # NetworkX / Neo4j graph traversal engine
-│   │   ├── rag/             # Vector retrieval and evidence tracking
-│   │   └── evaluation/      # Benchmark engine (Single vs Multi-agent vs Baseline)
-│   ├── tests/               # Pytest suite
+│   │   ├── analytics/       # Deterministic financial, supplier, operational, propagation & simulation engines
+│   │   ├── graph/           # Dynamic NetworkX knowledge graph & entity resolution
+│   │   ├── rag/             # Document ingestion, hybrid retrieval & evidence tracking
+│   │   └── evaluation/      # 4-configuration benchmarking, scenario benchmarks & ablation engine
+│   ├── tests/               # Pytest unit, integration, and Phase 8 security/E2E suite
+│   ├── Dockerfile
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── components/      # Enterprise dark navy UI components (Sidebar, Header, etc.)
-│   │   ├── pages/           # 10 core enterprise views
-│   │   ├── services/        # API client and streaming handlers
+│   │   ├── components/      # Dark navy UI components, AuthModal, ErrorBoundary
+│   │   ├── pages/           # 11 lazy-loaded interactive enterprise workspaces
+│   │   ├── services/        # JWT-aware API client (automatic 401 refresh) & SSE handler
 │   │   └── types/           # TypeScript interfaces
-│   ├── package.json
-│   └── vite.config.ts
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── package.json
+├── scripts/
+│   └── backup_restore.py    # Checksummed SQLite, graph JSON, uploads & experiment backup/restore
 ├── datasets/
-│   └── synthetic/           # Realistic enterprise demonstration data (Apex Global Technologies)
+│   └── synthetic/           # Realistic demonstration data (Apex Global Technologies)
 ├── docs/
-│   └── architecture_and_roadmap.md # Detailed 10-point technical specification
-├── DEVELOPMENT_PROGRESS.md  # Live development milestone tracker
+│   └── architecture_and_roadmap.md
+├── DEPLOYMENT_GUIDE.md
+├── DEVELOPMENT_PROGRESS.md
 └── docker-compose.yml
 ```
 
 ---
 
-## 5. Quickstart & Local Execution
+## 5. Quickstart & Deployment
 
 ### Prerequisites
-- Python 3.11+
-- Node.js 18+ and npm
+- Python 3.11+ and Node.js 20+ (or Docker Engine 24+ & Docker Compose v2)
 
-### 1. Backend Setup
+### Option A: Local Development
 ```bash
-# Optional: create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: .\venv\Scripts\activate
-
-# Install dependencies
+# Backend setup
 pip install -r backend/requirements.txt
-
-# Run backend test suite
-python -m pytest backend/tests/test_phase1_foundation.py -v
-
-# Start FastAPI development server
+alembic upgrade head
 uvicorn backend.app.main:app --reload --port 8000
-```
-Backend API interactive docs: `http://localhost:8000/docs`
 
-### 2. Frontend Setup
-```bash
+# Frontend setup (new terminal)
 cd frontend
-npm install
-npm run build   # Type-check and build
-npm run dev     # Start Vite development server
+npm ci
+npm run build
+npm run dev
 ```
-Frontend Web Dashboard: `http://localhost:3000`
+Backend API docs: `http://localhost:8000/docs` | Frontend UI: `http://localhost:3000`
+
+### Option B: Docker Compose
+```bash
+cp .env.example .env
+# Generate and set SECRET_KEY inside .env before running
+docker compose up -d --build
+```
+See [DEPLOYMENT_GUIDE.md](file:///c:/Users/aksha/Downloads/NexusAI/DEPLOYMENT_GUIDE.md) for PostgreSQL profile instructions, first-user `ADMIN` bootstrap authentication, health probes, and checksummed backup/recovery commands.
 
 ---
 
 ## 6. Development Milestones
 
-Track live implementation progress in [DEVELOPMENT_PROGRESS.md](file:///c:/Users/aksha/Downloads/NexusAI/DEVELOPMENT_PROGRESS.md).
+- [Phase 1–8 Progress Log](file:///c:/Users/aksha/Downloads/NexusAI/DEVELOPMENT_PROGRESS.md)
+- [Phase 8 Security Report](file:///c:/Users/aksha/Downloads/NexusAI/PHASE_8_SECURITY_REPORT.md)
+- [Phase 8 Final Report](file:///c:/Users/aksha/Downloads/NexusAI/PHASE_8_FINAL_REPORT.md)

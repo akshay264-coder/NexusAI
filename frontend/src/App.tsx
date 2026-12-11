@@ -1,19 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Sidebar, NAV_ITEMS } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
-import { api } from './services/api';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { LoadingState } from './components/common/UI';
+import { AuthModal, AuthUser } from './components/auth/AuthModal';
+import { api, getStoredAccessToken } from './services/api';
 import { HealthStatus, NavTab } from './types';
-import { OverviewPage } from './pages/OverviewPage';
-import { InvestigationsPage } from './pages/InvestigationsPage';
-import { FinancialPage } from './pages/FinancialPage';
-import { SuppliersPage } from './pages/SuppliersPage';
-import { OperationsPage } from './pages/OperationsPage';
-import { KnowledgeGraphPage } from './pages/KnowledgeGraphPage';
-import { ScenarioLabPage } from './pages/ScenarioLabPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { DataSourcesPage } from './pages/DataSourcesPage';
-import { EvaluationPage } from './pages/EvaluationPage';
-import { SettingsPage } from './pages/SettingsPage';
+
+// Route-level code splitting to keep initial entry bundle lean
+const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
+const InvestigationsPage = lazy(() => import('./pages/InvestigationsPage').then((m) => ({ default: m.InvestigationsPage })));
+const FinancialPage = lazy(() => import('./pages/FinancialPage').then((m) => ({ default: m.FinancialPage })));
+const SuppliersPage = lazy(() => import('./pages/SuppliersPage').then((m) => ({ default: m.SuppliersPage })));
+const OperationsPage = lazy(() => import('./pages/OperationsPage').then((m) => ({ default: m.OperationsPage })));
+const KnowledgeGraphPage = lazy(() => import('./pages/KnowledgeGraphPage').then((m) => ({ default: m.KnowledgeGraphPage })));
+const ScenarioLabPage = lazy(() => import('./pages/ScenarioLabPage').then((m) => ({ default: m.ScenarioLabPage })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const DataSourcesPage = lazy(() => import('./pages/DataSourcesPage').then((m) => ({ default: m.DataSourcesPage })));
+const EvaluationPage = lazy(() => import('./pages/EvaluationPage').then((m) => ({ default: m.EvaluationPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
@@ -21,6 +26,8 @@ export const App: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [backendOnline, setBackendOnline] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
     api
@@ -32,7 +39,21 @@ export const App: React.FC = () => {
       .catch(() => {
         setBackendOnline(false);
       });
+
+    if (getStoredAccessToken() && typeof api.fetchMe === 'function') {
+      api
+        .fetchMe()
+        .then((u) => setUser(u as AuthUser))
+        .catch(() => setUser(null));
+    }
   }, []);
+
+  const handleLogout = async () => {
+    if (typeof api.logout === 'function') {
+      await api.logout();
+    }
+    setUser(null);
+  };
 
   const activeTitle = NAV_ITEMS.find((i) => i.id === activeTab)?.label || 'NexusAI';
 
@@ -59,22 +80,35 @@ export const App: React.FC = () => {
           backendOnline={backendOnline}
           activeTabTitle={activeTitle}
           onOpenMobileMenu={() => setMobileOpen(true)}
+          user={user}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onLogout={handleLogout}
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
-          {activeTab === 'overview' && <OverviewPage onNavigate={setActiveTab} />}
-          {activeTab === 'investigations' && <InvestigationsPage />}
-          {activeTab === 'financial' && <FinancialPage />}
-          {activeTab === 'suppliers' && <SuppliersPage />}
-          {activeTab === 'operations' && <OperationsPage />}
-          {activeTab === 'graph' && <KnowledgeGraphPage />}
-          {activeTab === 'scenarios' && <ScenarioLabPage />}
-          {activeTab === 'reports' && <ReportsPage />}
-          {activeTab === 'data-sources' && <DataSourcesPage />}
-          {activeTab === 'evaluation' && <EvaluationPage />}
-          {activeTab === 'settings' && <SettingsPage />}
+          <ErrorBoundary>
+            <Suspense fallback={<LoadingState message={`Loading ${activeTitle}...`} />}>
+              {activeTab === 'overview' && <OverviewPage onNavigate={setActiveTab} />}
+              {activeTab === 'investigations' && <InvestigationsPage />}
+              {activeTab === 'financial' && <FinancialPage />}
+              {activeTab === 'suppliers' && <SuppliersPage />}
+              {activeTab === 'operations' && <OperationsPage />}
+              {activeTab === 'graph' && <KnowledgeGraphPage />}
+              {activeTab === 'scenarios' && <ScenarioLabPage />}
+              {activeTab === 'reports' && <ReportsPage />}
+              {activeTab === 'data-sources' && <DataSourcesPage />}
+              {activeTab === 'evaluation' && <EvaluationPage />}
+              {activeTab === 'settings' && <SettingsPage />}
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(u) => setUser(u)}
+      />
     </div>
   );
 };

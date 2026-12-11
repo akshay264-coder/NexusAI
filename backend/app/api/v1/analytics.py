@@ -1,9 +1,13 @@
 import csv
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Depends
 from pydantic import BaseModel, Field
+
+from backend.app.models.investigation import User
+from backend.app.security.auth import UserRole, require_roles
 
 from backend.app.schemas.analytics import (
     FinancialStatementInput,
@@ -27,6 +31,7 @@ router = APIRouter(prefix="/analytics", tags=["Deterministic Analytics"])
 SYNTHETIC_DIR = Path("datasets/synthetic")
 
 
+@lru_cache(maxsize=1)
 def _load_default_financials() -> FinancialStatementInput:
     csv_path = SYNTHETIC_DIR / "financial_statements.csv"
     if csv_path.exists():
@@ -59,6 +64,7 @@ def _load_default_financials() -> FinancialStatementInput:
     return FinancialStatementInput()
 
 
+@lru_cache(maxsize=1)
 def _load_default_suppliers() -> List[SupplierRecord]:
     csv_path = SYNTHETIC_DIR / "suppliers.csv"
     if csv_path.exists():
@@ -83,6 +89,7 @@ def _load_default_suppliers() -> List[SupplierRecord]:
     return []
 
 
+@lru_cache(maxsize=1)
 def _load_default_inventory() -> List[InventoryRecord]:
     csv_path = SYNTHETIC_DIR / "inventory_operations.csv"
     if csv_path.exists():
@@ -111,28 +118,40 @@ def _load_default_inventory() -> List[InventoryRecord]:
 # ---------------------------------------------------------------------------
 
 @router.post("/financial", response_model=FinancialAnalysisReport)
-def analyze_financials(statement: Optional[FinancialStatementInput] = Body(None)):
+def analyze_financials(
+    statement: Optional[FinancialStatementInput] = Body(None),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Compute deterministic financial ratios, DuPont analysis, and Altman Z-Score."""
     input_data = statement or _load_default_financials()
     return FinancialIntelligenceEngine.analyze(input_data)
 
 
 @router.post("/suppliers", response_model=SupplierRiskReport)
-def analyze_suppliers(suppliers: Optional[List[SupplierRecord]] = Body(None)):
+def analyze_suppliers(
+    suppliers: Optional[List[SupplierRecord]] = Body(None),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Compute Herfindahl-Hirschman Index (HHI), single-source exposure, and geographic concentration."""
     records = suppliers or _load_default_suppliers()
     return SupplierRiskEngine.analyze(records)
 
 
 @router.post("/operational", response_model=OperationalAnalysisReport)
-def analyze_operational(inventory: Optional[List[InventoryRecord]] = Body(None)):
+def analyze_operational(
+    inventory: Optional[List[InventoryRecord]] = Body(None),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Analyze days of supply, safety stock deficits, reorder points, and assembly bottlenecks."""
     records = inventory or _load_default_inventory()
     return OperationalIntelligenceEngine.analyze(records)
 
 
 @router.post("/simulation", response_model=ScenarioSimulationResult)
-def run_simulation(params: ScenarioParameters = Body(...)):
+def run_simulation(
+    params: ScenarioParameters = Body(...),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
+):
     """Execute deterministic scenario simulation with baseline vs stressed comparative financial impact."""
     financial_base = _load_default_financials()
     inventory_items = _load_default_inventory()
@@ -149,7 +168,10 @@ class PropagationRequest(BaseModel):
 
 
 @router.post("/propagation", response_model=CrossDomainPropagationResult)
-def trace_cross_domain_risk(payload: PropagationRequest = Body(...)):
+def trace_cross_domain_risk(
+    payload: PropagationRequest = Body(...),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Trace a localized disruption through the knowledge graph from supplier shock to corporate liquidity covenants."""
     engine = CrossDomainPropagationEngine()
     return engine.trace_disruption(
@@ -159,7 +181,9 @@ def trace_cross_domain_risk(payload: PropagationRequest = Body(...)):
 
 
 @router.get("/datasets/default")
-def get_default_datasets():
+def get_default_datasets(
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
     """Retrieve in-memory loaded synthetic datasets for Apex Global Technologies."""
     return {
         "financial_sample": _load_default_financials().model_dump(),

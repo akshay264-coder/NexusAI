@@ -290,8 +290,8 @@ flowchart TD
 - [x] **Milestone 7: Evaluation Framework & Benchmarks (Phase 7)**
   - Comparison runner (Deterministic Baseline vs Single-Agent RAG vs Multi-Agent RAG vs Graph-Enhanced Multi-Agent RAG).
   - Quantitative benchmark metrics, 9 scenario benchmarks, 3 ablation studies, persistent Experiment Registry, and Frontend Evaluation workspace.
-- [ ] **Milestone 8: Docker, Hardening & Final Documentation (Phase 8)**
-  - Docker Compose setup, comprehensive README, API documentation.
+- [x] **Milestone 8: Docker, Hardening & Final Documentation (Phase 8)**
+  - Argon2id + JWT rotation/revocation, server-side RBAC, hardened upload pipeline, Alembic migrations, persistent `BackgroundJob` + `DocumentRecord`, fail-closed LLM provider validation, structured JSON request logging, route-level React lazy code splitting, multi-stage Dockerfiles + Compose, backup/restore script, and Phase 8 security/deployment documentation.
 
 ---
 

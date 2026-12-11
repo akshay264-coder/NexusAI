@@ -76,9 +76,22 @@ class DocumentIngestionPipeline:
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
 
+    def sanitize_filename(self, filename: str) -> str:
+        """Prevent path traversal and control-character injection in uploaded filenames."""
+        if not filename or "\x00" in filename:
+            raise ValueError("Invalid filename.")
+        if ".." in filename or "/" in filename or "\\" in filename:
+            # Strip directory components strictly if relative path separators are attempted
+            clean = Path(filename.replace("\\", "/")).name
+            if not clean or clean in {".", ".."}:
+                raise ValueError("Path traversal attempt detected in filename.")
+            return re.sub(r"[^A-Za-z0-9._-]", "_", clean)
+        return re.sub(r"[^A-Za-z0-9._-]", "_", filename.strip())
+
     def validate_file(self, filename: str, content: bytes) -> None:
-        """Validate file size and supported extension."""
-        ext = Path(filename).suffix.lower()
+        """Validate filename safety, file size, extension, and actual byte format."""
+        safe_name = self.sanitize_filename(filename)
+        ext = Path(safe_name).suffix.lower()
         if ext not in SUPPORTED_EXTENSIONS:
             raise ValueError(f"Unsupported file format '{ext}'. Supported: {', '.join(SUPPORTED_EXTENSIONS)}")
 
@@ -88,6 +101,19 @@ class DocumentIngestionPipeline:
         if len(content.strip()) == 0:
             raise ValueError("File content is empty.")
 
+        # Verify actual file content signature matches declared extension
+        if ext == ".pdf":
+            if not content.lstrip().startswith(b"%PDF-"):
+                raise ValueError("File extension is .pdf but content lacks valid %PDF- signature.")
+        elif ext == ".json":
+            try:
+                json.loads(content.decode("utf-8"))
+            except Exception:
+                raise ValueError("File extension is .json but content is not valid UTF-8 JSON.")
+        else:
+            if b"\x00" in content:
+                raise ValueError("Binary null bytes detected inside text/CSV document.")
+
     def process_file(
         self,
         filename: str,
@@ -96,6 +122,7 @@ class DocumentIngestionPipeline:
     ) -> Tuple[DocumentMetadata, List[DocumentChunk]]:
         """Ingest, validate, extract, and chunk document, returning metadata and chunks."""
         self.validate_file(filename, content)
+        filename = self.sanitize_filename(filename)
         doc_id = str(uuid.uuid4())
         content_hash = compute_sha256(content)
         ext = Path(filename).suffix.lower()

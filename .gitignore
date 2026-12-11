@@ -228,6 +228,10 @@ __marimo__/
 *.sqlite3
 nexusai.db
 
+# Persistent uploads, runtime artifacts, and backups
+data/
+backups/
+
 # Frontend
 frontend/node_modules/
 frontend/dist/

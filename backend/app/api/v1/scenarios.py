@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 from backend.app.analytics.simulation import ScenarioSimulationEngine
 from backend.app.api.v1.analytics import _load_default_financials, _load_default_inventory
 from backend.app.core.database import get_db
-from backend.app.models.investigation import Investigation, SimulationRun
+from backend.app.models.investigation import Investigation, SimulationRun, User
+from backend.app.security.auth import UserRole, require_roles
 from backend.app.schemas.analytics import (
     ScenarioComparisonRequest,
     ScenarioComparisonResult,
@@ -21,6 +22,7 @@ def run_scenario(
     params: ScenarioParameters = Body(...),
     investigation_id: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
 ):
     """Execute a deterministic scenario simulation and optionally persist it to an investigation."""
     financial_base = _load_default_financials()
@@ -56,7 +58,10 @@ def run_scenario(
 
 
 @router.post("/compare", response_model=ScenarioComparisonResult)
-def compare_scenarios(payload: ScenarioComparisonRequest = Body(...)):
+def compare_scenarios(
+    payload: ScenarioComparisonRequest = Body(...),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
+):
     """Execute and compare multiple disruption or mitigation scenarios side-by-side."""
     financial_base = _load_default_financials()
     inventory_items = _load_default_inventory()
@@ -68,7 +73,11 @@ def compare_scenarios(payload: ScenarioComparisonRequest = Body(...)):
 
 
 @router.get("/history/{investigation_id}")
-def get_scenario_history(investigation_id: str, db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
+def get_scenario_history(
+    investigation_id: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+) -> List[Dict[str, Any]]:
     """Retrieve persisted scenario simulation runs for a given investigation."""
     runs = (
         db.query(SimulationRun)

@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,11 +15,14 @@ class Settings(BaseSettings):
     # Execution Mode
     NEXUS_DEMO_MODE: bool = True
     DEFAULT_LLM_PROVIDER: str = "demo"  # demo | openai | anthropic | ollama
+    ALLOW_LIVE_FALLBACK_TO_DEMO: bool = False
 
     # External LLM Keys (Optional)
     OPENAI_API_KEY: Optional[str] = None
     ANTHROPIC_API_KEY: Optional[str] = None
     OLLAMA_BASE_URL: str = "http://localhost:11434"
+    LLM_TIMEOUT_SECONDS: float = 30.0
+    LLM_MAX_RETRIES: int = 2
 
     # Vector Storage (Qdrant)
     QDRANT_URL: Optional[str] = None
@@ -31,15 +34,26 @@ class Settings(BaseSettings):
     NEO4J_PASSWORD: str = "password"
     USE_IN_MEMORY_GRAPH: bool = True
 
-    # Security
+    # Security & Auth
     SECRET_KEY: str = "nexusai-development-secret-key-32-chars-min-length"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    COOKIE_SECURE: bool = False
+    ALLOWED_ORIGINS: List[str] = [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:5173",
+    ]
+    RATE_LIMIT_REQUESTS_PER_MINUTE: int = 240
+    MAX_REQUEST_SIZE_BYTES: int = 26 * 1024 * 1024
+    UPLOAD_STORAGE_DIR: str = "data/uploads"
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=True,
-        extra="ignore"
+        extra="ignore",
     )
 
 
