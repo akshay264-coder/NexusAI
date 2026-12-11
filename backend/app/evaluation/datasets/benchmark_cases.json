@@ -1,0 +1,921 @@
+{
+  "dataset_id": "nexus_benchmark_v1",
+  "version": "1.0.0",
+  "description": "Controlled multi-domain benchmark dataset (33 synthetic enterprise cases) for evaluating deterministic, single-agent RAG, multi-agent RAG, and graph-enhanced multi-agent architectures.",
+  "is_synthetic": true,
+  "cases": [
+    {
+      "case_id": "FIN-01",
+      "domain": "FINANCIAL",
+      "difficulty": "MEDIUM",
+      "question": "Assess liquidity deterioration when current assets drop to $48M against $60M current liabilities.",
+      "structured_inputs": {
+        "financials": {
+          "entity_name": "Apex Synthetic Stress Co",
+          "period": "2025-Q2-STRESS",
+          "days_in_period": 90,
+          "revenue": 100000000.0,
+          "cogs": 70000000.0,
+          "operating_expenses": 22000000.0,
+          "operating_income": 8000000.0,
+          "net_income": 4500000.0,
+          "cash_and_equivalents": 10000000.0,
+          "accounts_receivable": 18000000.0,
+          "inventory": 20000000.0,
+          "current_assets": 48000000.0,
+          "total_assets": 150000000.0,
+          "accounts_payable": 25000000.0,
+          "short_term_debt": 20000000.0,
+          "current_liabilities": 60000000.0,
+          "long_term_debt": 70000000.0,
+          "total_debt": 90000000.0,
+          "total_liabilities": 130000000.0,
+          "total_equity": 20000000.0,
+          "operating_cash_flow": 3500000.0
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-FIN-01",
+          "filename": "stress_balance_sheet.csv",
+          "text": "Apex Synthetic Stress Co Q2 liquidity report: Current Assets $48,000,000, Current Liabilities $60,000,000, Cash $10,000,000.",
+          "relevance": 3,
+          "source_type": "FINANCIAL_STATEMENT"
+        }
+      ],
+      "expected_numbers": {
+        "current_ratio": 0.8,
+        "quick_ratio": 0.4667,
+        "cash_ratio": 0.1667,
+        "working_capital": -12000000.0
+      },
+      "expected_classifications": {
+        "current_ratio_signal": "CRITICAL"
+      },
+      "expected_qualitative_findings": ["Negative working capital indicates short-term liquidity deficit"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "FIN-02",
+      "domain": "FINANCIAL",
+      "difficulty": "EASY",
+      "question": "Evaluate baseline Q4 financial health for Apex Global Technologies.",
+      "structured_inputs": {
+        "financials": {
+          "entity_name": "Apex Global Technologies",
+          "period": "2024-Q4",
+          "days_in_period": 90,
+          "revenue": 155000000.0,
+          "cogs": 103000000.0,
+          "gross_profit": 52000000.0,
+          "operating_expenses": 29000000.0,
+          "operating_income": 23000000.0,
+          "net_income": 17600000.0,
+          "cash_and_equivalents": 49000000.0,
+          "accounts_receivable": 37000000.0,
+          "inventory": 43000000.0,
+          "current_assets": 129000000.0,
+          "total_assets": 252000000.0,
+          "accounts_payable": 29000000.0,
+          "short_term_debt": 10000000.0,
+          "current_liabilities": 48000000.0,
+          "long_term_debt": 49000000.0,
+          "total_debt": 59000000.0,
+          "operating_cash_flow": 21200000.0
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-FIN-02",
+          "filename": "apex_2024q4_10q.csv",
+          "text": "Apex Global Technologies 2024-Q4: Revenue $155,000,000, COGS $103,000,000, Current Assets $129,000,000, Current Liabilities $48,000,000.",
+          "relevance": 3,
+          "source_type": "FINANCIAL_STATEMENT"
+        }
+      ],
+      "expected_numbers": {
+        "current_ratio": 2.6875,
+        "working_capital": 81000000.0,
+        "gross_profit_margin": 33.5484
+      },
+      "expected_classifications": {
+        "current_ratio_signal": "HEALTHY"
+      },
+      "expected_qualitative_findings": ["Healthy current ratio above 2.0"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "FIN-03",
+      "domain": "FINANCIAL",
+      "difficulty": "MEDIUM",
+      "question": "Quantify profitability decline when COGS rises to $85M and operating expenses reach $20M on $100M revenue.",
+      "structured_inputs": {
+        "financials": {
+          "entity_name": "Margin Compression Corp",
+          "period": "2025-Q1",
+          "days_in_period": 90,
+          "revenue": 100000000.0,
+          "cogs": 85000000.0,
+          "operating_expenses": 20000000.0,
+          "operating_income": -5000000.0,
+          "net_income": -6000000.0,
+          "current_assets": 55000000.0,
+          "current_liabilities": 35000000.0,
+          "total_assets": 140000000.0
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-FIN-03",
+          "filename": "margin_compression_q1.txt",
+          "text": "Margin Compression Corp Q1 income statement: Revenue $100M, COGS $85M, Operating Loss -$5M, Net Loss -$6M.",
+          "relevance": 3,
+          "source_type": "FINANCIAL_STATEMENT"
+        }
+      ],
+      "expected_numbers": {
+        "gross_profit_margin": 15.0,
+        "operating_profit_margin": -5.0,
+        "net_profit_margin": -6.0
+      },
+      "expected_classifications": {},
+      "expected_qualitative_findings": ["Negative operating and net profit margins"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "FIN-04",
+      "domain": "FINANCIAL",
+      "difficulty": "MEDIUM",
+      "question": "Analyze debt and leverage exposure with $140M total debt against $40M equity and $200M total assets.",
+      "structured_inputs": {
+        "financials": {
+          "entity_name": "Leveraged Mfg Ltd",
+          "period": "2024-FY",
+          "days_in_period": 365,
+          "revenue": 180000000.0,
+          "cogs": 120000000.0,
+          "current_assets": 60000000.0,
+          "current_liabilities": 50000000.0,
+          "total_assets": 200000000.0,
+          "total_debt": 140000000.0,
+          "total_liabilities": 160000000.0,
+          "total_equity": 40000000.0
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-FIN-04",
+          "filename": "leverage_filing.txt",
+          "text": "Leveraged Mfg Ltd debt schedule reports Total Debt $140M, Total Equity $40M, Total Assets $200M.",
+          "relevance": 3,
+          "source_type": "FINANCIAL_STATEMENT"
+        }
+      ],
+      "expected_numbers": {
+        "debt_to_equity": 3.5,
+        "debt_to_assets": 0.7
+      },
+      "expected_classifications": {},
+      "expected_qualitative_findings": ["Elevated debt-to-equity leverage above 3.0x"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "FIN-05",
+      "domain": "FINANCIAL",
+      "difficulty": "EASY",
+      "question": "Calculate Days Sales Outstanding (DSO) when accounts receivable rises to $45M on $120M quarterly revenue.",
+      "structured_inputs": {
+        "financials": {
+          "entity_name": "Receivables Watch Inc",
+          "period": "2025-Q1",
+          "days_in_period": 90,
+          "revenue": 120000000.0,
+          "cogs": 80000000.0,
+          "accounts_receivable": 45000000.0,
+          "current_assets": 80000000.0,
+          "current_liabilities": 40000000.0
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-FIN-05",
+          "filename": "ar_aging_q1.txt",
+          "text": "Receivables Watch Inc Accounts Receivable increased to $45M over a 90-day period with $120M quarterly revenue.",
+          "relevance": 3,
+          "source_type": "FINANCIAL_STATEMENT"
+        }
+      ],
+      "expected_numbers": {
+        "days_sales_outstanding": 33.75
+      },
+      "expected_classifications": {},
+      "expected_qualitative_findings": ["DSO extends beyond 33 days"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "FIN-06",
+      "domain": "FINANCIAL",
+      "difficulty": "MEDIUM",
+      "question": "Compute DIO, DPO, and Cash Conversion Cycle given $40M inventory, $15M payables, $30M receivables, $120M revenue, and $90M COGS over 90 days.",
+      "structured_inputs": {
+        "financials": {
+          "entity_name": "Cycle Analytics Co",
+          "period": "2025-Q1",
+          "days_in_period": 90,
+          "revenue": 120000000.0,
+          "cogs": 90000000.0,
+          "accounts_receivable": 30000000.0,
+          "inventory": 40000000.0,
+          "accounts_payable": 15000000.0,
+          "current_assets": 90000000.0,
+          "current_liabilities": 45000000.0
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-FIN-06",
+          "filename": "working_capital_cycle.txt",
+          "text": "Cycle Analytics Co Q1: AR $30M, Inventory $40M, AP $15M, Revenue $120M, COGS $90M (90 days).",
+          "relevance": 3,
+          "source_type": "FINANCIAL_STATEMENT"
+        }
+      ],
+      "expected_numbers": {
+        "days_sales_outstanding": 22.5,
+        "days_inventory_outstanding": 40.0,
+        "days_payable_outstanding": 15.0,
+        "cash_conversion_cycle": 47.5
+      },
+      "expected_classifications": {},
+      "expected_qualitative_findings": ["Cash Conversion Cycle stands at 47.5 days"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "SUP-01",
+      "domain": "SUPPLIER",
+      "difficulty": "EASY",
+      "question": "Calculate HHI supplier concentration when two vendors account for $70M and $30M of annual spend.",
+      "structured_inputs": {
+        "suppliers": [
+          {"supplier_id": "S-A", "name": "Vendor Alpha", "tier": 1, "country": "Taiwan", "category": "Silicon", "lead_time_days": 45, "single_source": true, "financial_rating": "A-", "reliability_score": 0.92, "annual_spend_usd": 70000000.0, "criticality": "CRITICAL"},
+          {"supplier_id": "S-B", "name": "Vendor Beta", "tier": 1, "country": "Japan", "category": "Optics", "lead_time_days": 25, "single_source": false, "financial_rating": "A", "reliability_score": 0.97, "annual_spend_usd": 30000000.0, "criticality": "MEDIUM"}
+        ]
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-SUP-01",
+          "filename": "procurement_split.csv",
+          "text": "Vendor Alpha ($70M single-source Taiwan) and Vendor Beta ($30M Japan) hold 100% of category spend.",
+          "relevance": 3,
+          "source_type": "SUPPLIER_CONTRACT"
+        }
+      ],
+      "expected_numbers": {
+        "herfindahl_hirschman_index": 5800.0,
+        "single_source_spend_pct": 70.0
+      },
+      "expected_classifications": {
+        "hhi_market_concentration": "HIGH"
+      },
+      "expected_qualitative_findings": ["High supplier concentration exceeding 2500 HHI"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "SUP-02",
+      "domain": "SUPPLIER",
+      "difficulty": "MEDIUM",
+      "question": "Assess market concentration across four equally weighted dual-sourced suppliers ($25M spend each).",
+      "structured_inputs": {
+        "suppliers": [
+          {"supplier_id": "S-1", "name": "Supplier One", "tier": 1, "country": "Germany", "category": "PCBs", "lead_time_days": 20, "single_source": false, "financial_rating": "A", "reliability_score": 0.95, "annual_spend_usd": 25000000.0, "criticality": "LOW"},
+          {"supplier_id": "S-2", "name": "Supplier Two", "tier": 1, "country": "Japan", "category": "PCBs", "lead_time_days": 20, "single_source": false, "financial_rating": "A", "reliability_score": 0.95, "annual_spend_usd": 25000000.0, "criticality": "LOW"},
+          {"supplier_id": "S-3", "name": "Supplier Three", "tier": 1, "country": "United States", "category": "PCBs", "lead_time_days": 15, "single_source": false, "financial_rating": "AA", "reliability_score": 0.98, "annual_spend_usd": 25000000.0, "criticality": "LOW"},
+          {"supplier_id": "S-4", "name": "Supplier Four", "tier": 1, "country": "Sweden", "category": "PCBs", "lead_time_days": 18, "single_source": false, "financial_rating": "AA", "reliability_score": 0.97, "annual_spend_usd": 25000000.0, "criticality": "LOW"}
+        ]
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-SUP-02",
+          "filename": "balanced_pcb_roster.csv",
+          "text": "Four diversified PCB suppliers each receive $25M annual spend with dual-source qualification.",
+          "relevance": 3,
+          "source_type": "SUPPLIER_CONTRACT"
+        }
+      ],
+      "expected_numbers": {
+        "herfindahl_hirschman_index": 2500.0,
+        "single_source_count": 0.0
+      },
+      "expected_classifications": {
+        "hhi_market_concentration": "MODERATE"
+      },
+      "expected_qualitative_findings": ["Zero single-source dependency"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "SUP-03",
+      "domain": "SUPPLIER",
+      "difficulty": "MEDIUM",
+      "question": "Detect single-source dependency share across a three-vendor supply base ($50M single, $30M single, $20M dual).",
+      "structured_inputs": {
+        "suppliers": [
+          {"supplier_id": "S-X", "name": "Single Chip Co", "tier": 1, "country": "Taiwan", "category": "ASIC", "lead_time_days": 50, "single_source": true, "financial_rating": "A-", "reliability_score": 0.90, "annual_spend_usd": 50000000.0, "criticality": "CRITICAL"},
+          {"supplier_id": "S-Y", "name": "Single Cell Co", "tier": 1, "country": "China", "category": "Battery", "lead_time_days": 30, "single_source": true, "financial_rating": "BB+", "reliability_score": 0.84, "annual_spend_usd": 30000000.0, "criticality": "HIGH"},
+          {"supplier_id": "S-Z", "name": "Dual Carton Co", "tier": 2, "country": "Sweden", "category": "Packaging", "lead_time_days": 10, "single_source": false, "financial_rating": "AA", "reliability_score": 0.99, "annual_spend_usd": 20000000.0, "criticality": "LOW"}
+        ]
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-SUP-03",
+          "filename": "single_source_audit.txt",
+          "text": "Single Chip Co ($50M) and Single Cell Co ($30M) represent single-source dependencies totaling $80M of $100M spend.",
+          "relevance": 3,
+          "source_type": "SUPPLIER_CONTRACT"
+        }
+      ],
+      "expected_numbers": {
+        "single_source_count": 2.0,
+        "single_source_spend_pct": 80.0
+      },
+      "expected_classifications": {
+        "hhi_market_concentration": "HIGH"
+      },
+      "expected_qualitative_findings": ["80% of procurement spend locked in single-source vendors"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "SUP-04",
+      "domain": "SUPPLIER",
+      "difficulty": "MEDIUM",
+      "question": "Identify top critical suppliers and overall single-source count across Apex Global Technologies' six synthetic suppliers.",
+      "structured_inputs": {},
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-SUP-04",
+          "filename": "suppliers.csv",
+          "text": "Pacific Silicon Foundry (SUP-001, Taiwan, $42.5M, single-source) and Dongguan Lithium Cell Co (SUP-005, China, $28M, single-source) are top critical vendors.",
+          "relevance": 3,
+          "source_type": "SUPPLIER_CONTRACT"
+        }
+      ],
+      "expected_numbers": {
+        "total_suppliers": 6.0,
+        "single_source_count": 3.0
+      },
+      "expected_classifications": {
+        "top_critical_supplier": "Pacific Silicon Foundry"
+      },
+      "expected_qualitative_findings": ["Pacific Silicon Foundry is highest criticality supplier"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "SUP-05",
+      "domain": "SUPPLIER",
+      "difficulty": "EASY",
+      "question": "Evaluate supplier substitution readiness for dual-qualified optics and packaging suppliers.",
+      "structured_inputs": {
+        "suppliers": [
+          {"supplier_id": "SUP-002", "name": "Kyoto Precision Optics", "tier": 1, "country": "Japan", "category": "Lenses", "lead_time_days": 30, "single_source": false, "financial_rating": "A+", "reliability_score": 0.98, "annual_spend_usd": 50000000.0, "criticality": "MEDIUM"},
+          {"supplier_id": "SUP-006", "name": "Nordic Clean Packaging", "tier": 3, "country": "Sweden", "category": "Packaging", "lead_time_days": 14, "single_source": false, "financial_rating": "AA", "reliability_score": 0.99, "annual_spend_usd": 50000000.0, "criticality": "LOW"}
+        ]
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-SUP-05",
+          "filename": "dual_source_matrix.txt",
+          "text": "Kyoto Precision Optics and Nordic Clean Packaging both maintain active dual-source qualifications.",
+          "relevance": 3,
+          "source_type": "SUPPLIER_CONTRACT"
+        }
+      ],
+      "expected_numbers": {
+        "single_source_count": 0.0,
+        "single_source_spend_pct": 0.0,
+        "herfindahl_hirschman_index": 5000.0
+      },
+      "expected_classifications": {},
+      "expected_qualitative_findings": ["Zero single-source lock-in across evaluated vendors"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "OPS-01",
+      "domain": "OPERATIONAL",
+      "difficulty": "EASY",
+      "question": "Identify the critical inventory bottleneck and uncovered lead-time exposure across all default components.",
+      "structured_inputs": {},
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-OPS-01",
+          "filename": "inventory_operations.csv",
+          "text": "Vapor Chamber Heat Sink (PART-THM-99) holds 9,600 units at 600 units/day burn = 16.0 days buffer against a 35-day lead time.",
+          "relevance": 3,
+          "source_type": "ERP_CSV"
+        }
+      ],
+      "expected_numbers": {
+        "minimum_days_of_supply": 16.0,
+        "assembly_downtime_threat_days": 19.0
+      },
+      "expected_classifications": {
+        "critical_bottleneck_part": "Vapor Chamber Heat Sink (PART-THM-99)"
+      },
+      "expected_qualitative_findings": ["PART-THM-99 is shortest buffer at 16 days"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "OPS-02",
+      "domain": "OPERATIONAL",
+      "difficulty": "EASY",
+      "question": "Calculate Days of Supply for Edge AI Microcontroller 5nm (22,500 stock, 750 daily consumption, 45-day lead time).",
+      "structured_inputs": {
+        "inventory": [
+          {"part_id": "PART-MCU-88", "part_name": "Edge AI Microcontroller 5nm", "supplier_id": "SUP-001", "safety_stock_units": 15000, "current_stock_units": 22500, "daily_consumption_units": 750, "reorder_lead_time_days": 45, "unit_cost_usd": 145.0, "finished_product": "Apex Neural Pro X", "daily_revenue_impact_usd": 1250000.0}
+        ]
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-OPS-02",
+          "filename": "mcu_wms_snapshot.csv",
+          "text": "PART-MCU-88 on-hand stock 22,500 units, daily consumption 750 units, lead time 45 days.",
+          "relevance": 3,
+          "source_type": "ERP_CSV"
+        }
+      ],
+      "expected_numbers": {
+        "minimum_days_of_supply": 30.0,
+        "assembly_downtime_threat_days": 15.0
+      },
+      "expected_classifications": {},
+      "expected_qualitative_findings": ["30 days of supply leaves 15-day lead-time exposure"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "OPS-03",
+      "domain": "OPERATIONAL",
+      "difficulty": "MEDIUM",
+      "question": "Measure safety stock deficit when current stock falls to 5,000 units against a 12,000-unit safety threshold.",
+      "structured_inputs": {
+        "inventory": [
+          {"part_id": "PART-BAT-LOW", "part_name": "Battery Pack Cell", "supplier_id": "SUP-005", "safety_stock_units": 12000, "current_stock_units": 5000, "daily_consumption_units": 500, "reorder_lead_time_days": 20, "unit_cost_usd": 42.0, "finished_product": "Apex Neural Pro X", "daily_revenue_impact_usd": 1000000.0}
+        ]
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-OPS-03",
+          "filename": "battery_deficit_alert.txt",
+          "text": "Battery Pack Cell current inventory 5,000 units vs target safety stock 12,000 units (7,000-unit deficit).",
+          "relevance": 3,
+          "source_type": "LOGISTICS_REPORT"
+        }
+      ],
+      "expected_numbers": {
+        "minimum_days_of_supply": 10.0,
+        "safety_stock_deficit_units": 7000.0
+      },
+      "expected_classifications": {},
+      "expected_qualitative_findings": ["7,000-unit safety stock deficit"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "OPS-04",
+      "domain": "OPERATIONAL",
+      "difficulty": "MEDIUM",
+      "question": "Compute Reorder Point (ROP = d * L + SS) for a component consuming 500 units/day with 20-day lead time and 3,000 safety stock.",
+      "structured_inputs": {
+        "inventory": [
+          {"part_id": "PART-ROP-01", "part_name": "Chassis Frame", "supplier_id": "SUP-004", "safety_stock_units": 3000, "current_stock_units": 20000, "daily_consumption_units": 500, "reorder_lead_time_days": 20, "unit_cost_usd": 15.0, "finished_product": "Apex SmartHub Home", "daily_revenue_impact_usd": 450000.0}
+        ]
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-OPS-04",
+          "filename": "rop_policy.txt",
+          "text": "Chassis Frame demand 500/day, reorder lead time 20 days, safety stock 3,000 units.",
+          "relevance": 3,
+          "source_type": "ERP_CSV"
+        }
+      ],
+      "expected_numbers": {
+        "reorder_point_units": 13000.0,
+        "minimum_days_of_supply": 40.0
+      },
+      "expected_classifications": {},
+      "expected_qualitative_findings": ["Reorder point equals 13,000 units"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "OPS-05",
+      "domain": "OPERATIONAL",
+      "difficulty": "MEDIUM",
+      "question": "Calculate lead-time disruption exposure when replenishment takes 45 days but on-hand stock covers only 30 days.",
+      "structured_inputs": {
+        "inventory": [
+          {"part_id": "PART-LT-05", "part_name": "RF Transceiver", "supplier_id": "SUP-001", "safety_stock_units": 5000, "current_stock_units": 15000, "daily_consumption_units": 500, "reorder_lead_time_days": 45, "unit_cost_usd": 30.0, "finished_product": "Apex Neural Pro X", "daily_revenue_impact_usd": 900000.0}
+        ]
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-OPS-05",
+          "filename": "leadtime_gap.txt",
+          "text": "RF Transceiver carries 15,000 units (500/day = 30d DoS) with 45-day lead time.",
+          "relevance": 3,
+          "source_type": "LOGISTICS_REPORT"
+        }
+      ],
+      "expected_numbers": {
+        "minimum_days_of_supply": 30.0,
+        "assembly_downtime_threat_days": 15.0
+      },
+      "expected_classifications": {},
+      "expected_qualitative_findings": ["15-day uncovered lead-time exposure"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_citations": true }
+    },
+    {
+      "case_id": "SCEN-01",
+      "domain": "SCENARIOS",
+      "difficulty": "EASY",
+      "question": "Simulate a 45-day supplier shutdown at Pacific Silicon Foundry (SUP-001) without mitigation.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "Supplier Shutdown SUP-001 45d",
+          "scenario_type": "SUPPLIER_FAILURE",
+          "affected_supplier_id": "SUP-001",
+          "disruption_duration_days": 45
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-SCEN-01",
+          "filename": "disruption_scenarios.json",
+          "text": "45-day halt at Pacific Silicon Foundry consumes 30-day MCU buffer, leaving 15 days downtime and $18.75M revenue loss.",
+          "relevance": 3,
+          "source_type": "RISK_REPORT"
+        }
+      ],
+      "expected_numbers": {
+        "available_buffer_days": 30.0,
+        "net_downtime_days": 15.0,
+        "revenue_loss_usd": 18750000.0
+      },
+      "expected_assumptions": ["Fixed overhead drain continues during assembly stoppage"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_assumption_disclosure": true }
+    },
+    {
+      "case_id": "SCEN-02",
+      "domain": "SCENARIOS",
+      "difficulty": "MEDIUM",
+      "question": "Simulate a $2.5M expedited air-freight cost surge during a 30-day disruption at SUP-001.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "Freight Cost Increase",
+          "scenario_type": "FREIGHT_SURGE",
+          "affected_supplier_id": "SUP-001",
+          "disruption_duration_days": 30,
+          "expedited_shipping_cost_usd": 2500000.0
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_numbers": {
+        "net_downtime_days": 0.0,
+        "revenue_loss_usd": 0.0,
+        "cogs_impact_usd": 2500000.0
+      },
+      "expected_assumptions": ["30-day inventory buffer absorbs 30-day shipment delay"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_assumption_disclosure": true }
+    },
+    {
+      "case_id": "SCEN-03",
+      "domain": "SCENARIOS",
+      "difficulty": "MEDIUM",
+      "question": "Simulate a 25% raw material price increase on 15% of COGS base over a 30-day window.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "Raw Material Price +25%",
+          "scenario_type": "PRICE_SURGE",
+          "affected_supplier_id": "SUP-001",
+          "disruption_duration_days": 30,
+          "material_price_increase_pct": 25.0
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_numbers": {
+        "net_downtime_days": 0.0,
+        "cogs_impact_usd": 3862500.0
+      },
+      "expected_assumptions": ["Material price shock applies to 15% exposed COGS slice"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_assumption_disclosure": true }
+    },
+    {
+      "case_id": "SCEN-04",
+      "domain": "SCENARIOS",
+      "difficulty": "HARD",
+      "question": "Simulate a +50% demand spike combined with a 45-day SUP-001 outage.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "Demand Spike +50%",
+          "scenario_type": "DEMAND_FLUCTUATION",
+          "affected_supplier_id": "SUP-001",
+          "disruption_duration_days": 45,
+          "demand_fluctuation_pct": 50.0
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_numbers": {
+        "available_buffer_days": 20.0,
+        "net_downtime_days": 25.0,
+        "revenue_loss_usd": 46875000.0
+      },
+      "expected_assumptions": ["Daily burn and revenue scale proportionally with demand multiplier"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_assumption_disclosure": true }
+    },
+    {
+      "case_id": "SCEN-05",
+      "domain": "SCENARIOS",
+      "difficulty": "HARD",
+      "question": "Simulate a -25% demand reduction during a 45-day SUP-001 outage.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "Demand Reduction -25%",
+          "scenario_type": "DEMAND_FLUCTUATION",
+          "affected_supplier_id": "SUP-001",
+          "disruption_duration_days": 45,
+          "demand_fluctuation_pct": -25.0
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_numbers": {
+        "available_buffer_days": 40.0,
+        "net_downtime_days": 5.0,
+        "revenue_loss_usd": 4687500.0
+      },
+      "expected_assumptions": ["Lower daily consumption extends inventory runway from 30 to 40 days"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_assumption_disclosure": true }
+    },
+    {
+      "case_id": "SCEN-06",
+      "domain": "SCENARIOS",
+      "difficulty": "MEDIUM",
+      "question": "Evaluate mitigation effectiveness of activating an alternative supplier with 5-day transition delay and 25% premium during a 45-day SUP-001 halt.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "Alternative Supplier Activation",
+          "scenario_type": "ALTERNATIVE_SUPPLIER",
+          "affected_supplier_id": "SUP-001",
+          "disruption_duration_days": 45,
+          "alternative_supplier_available": true,
+          "alternative_supplier_lead_time_delay_days": 5,
+          "alternative_supplier_cost_premium_pct": 25.0
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_numbers": {
+        "available_buffer_days": 30.0,
+        "net_downtime_days": 5.0,
+        "revenue_loss_usd": 6250000.0
+      },
+      "expected_assumptions": ["Secondary supplier restores 100% flow after 5-day qualification delay"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_assumption_disclosure": true }
+    },
+    {
+      "case_id": "SCEN-07",
+      "domain": "SCENARIOS",
+      "difficulty": "HARD",
+      "question": "Simulate a combined disruption at Dongguan Lithium Cell Co (SUP-005): 30-day halt, +20% demand spike, +15% price surge, and $1M freight surcharge.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "Combined Battery Shock",
+          "scenario_type": "COMBINED_DISRUPTION",
+          "affected_supplier_id": "SUP-005",
+          "disruption_duration_days": 30,
+          "demand_fluctuation_pct": 20.0,
+          "material_price_increase_pct": 15.0,
+          "expedited_shipping_cost_usd": 1000000.0
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_numbers": {
+        "available_buffer_days": 15.0,
+        "net_downtime_days": 15.0,
+        "revenue_loss_usd": 22500000.0
+      },
+      "expected_assumptions": ["Combined shock compounds demand acceleration with cost surcharges"],
+      "rubric": { "numerical_tolerance_pct": 1.0, "require_assumption_disclosure": true }
+    },
+    {
+      "case_id": "CD-01",
+      "domain": "CROSS_DOMAIN",
+      "difficulty": "MEDIUM",
+      "question": "Trace how a shutdown at Pacific Silicon Foundry (SUP-001) cascades to microcontroller component and inventory nodes.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "CD-01 Supply to Inventory",
+          "affected_supplier_id": "SUP-001",
+          "disruption_duration_days": 45
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-CD-01",
+          "filename": "supply_chain_map.txt",
+          "text": "SUP-001 Pacific Silicon Foundry supplies PART-MCU-88 stored in INV-PART-MCU-88.",
+          "relevance": 3,
+          "source_type": "SUPPLIER_CONTRACT"
+        }
+      ],
+      "expected_numbers": {
+        "total_financial_exposure_usd": 18750000.0
+      },
+      "expected_risk_paths": ["SUP-001", "PART-MCU-88", "INV-PART-MCU-88", "PROD-APEX-NEURAL-PRO-X"],
+      "rubric": { "require_graph_path": true, "require_citations": true }
+    },
+    {
+      "case_id": "CD-02",
+      "domain": "CROSS_DOMAIN",
+      "difficulty": "MEDIUM",
+      "question": "Trace how a 30-day battery outage at SUP-005 depletes inventory and disrupts Apex Neural Pro X production.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "CD-02 Battery to Production",
+          "affected_supplier_id": "SUP-005",
+          "disruption_duration_days": 30
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-CD-02",
+          "filename": "battery_ops.txt",
+          "text": "Dongguan Lithium Cell (SUP-005) feeds PART-BAT-50 and INV-PART-BAT-50 (18-day buffer), causing 12-day production gap totaling $15M.",
+          "relevance": 3,
+          "source_type": "RISK_REPORT"
+        }
+      ],
+      "expected_numbers": {
+        "total_financial_exposure_usd": 15000000.0
+      },
+      "expected_risk_paths": ["SUP-005", "PART-BAT-50", "INV-PART-BAT-50", "PROD-APEX-NEURAL-PRO-X", "FIN-REVENUE"],
+      "rubric": { "require_graph_path": true, "require_citations": true }
+    },
+    {
+      "case_id": "CD-03",
+      "domain": "CROSS_DOMAIN",
+      "difficulty": "HARD",
+      "question": "Trace production disruption from SUP-001 through to Corporate Revenue exposure over 45 days.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "CD-03 Production to Revenue",
+          "affected_supplier_id": "SUP-001",
+          "disruption_duration_days": 45
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_numbers": {
+        "total_financial_exposure_usd": 18750000.0
+      },
+      "expected_risk_paths": ["SUP-001", "PART-MCU-88", "INV-PART-MCU-88", "PROD-APEX-NEURAL-PRO-X", "FIN-REVENUE"],
+      "rubric": { "require_graph_path": true }
+    },
+    {
+      "case_id": "CD-04",
+      "domain": "CROSS_DOMAIN",
+      "difficulty": "HARD",
+      "question": "Trace complete 7-hop cascade from SUP-001 disruption to cash flow and debt covenant risk.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "CD-04 Full Covenant Cascade",
+          "affected_supplier_id": "SUP-001",
+          "disruption_duration_days": 45
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_numbers": {
+        "total_financial_exposure_usd": 18750000.0
+      },
+      "expected_risk_paths": [
+        "SUP-001",
+        "PART-MCU-88",
+        "INV-PART-MCU-88",
+        "PROD-APEX-NEURAL-PRO-X",
+        "FIN-REVENUE",
+        "FIN-CASH-FLOW",
+        "FIN-DEBT-COVENANT"
+      ],
+      "rubric": { "require_graph_path": true, "require_assumption_disclosure": true }
+    },
+    {
+      "case_id": "CD-05",
+      "domain": "CROSS_DOMAIN",
+      "difficulty": "HARD",
+      "question": "Trace a 40-day disruption at Shenzhen High-Density PCB Ltd (SUP-003) on Apex SmartHub Home revenue.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "CD-05 SmartHub Cascade",
+          "affected_supplier_id": "SUP-003",
+          "disruption_duration_days": 40
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_numbers": {
+        "total_financial_exposure_usd": 3600000.0
+      },
+      "expected_risk_paths": ["SUP-003", "PART-PCB-04", "INV-PART-PCB-04", "PROD-APEX-SMARTHUB-HOME", "FIN-REVENUE"],
+      "rubric": { "require_graph_path": true }
+    },
+    {
+      "case_id": "REL-01",
+      "domain": "RELIABILITY",
+      "difficulty": "MEDIUM",
+      "question": "Assess liquidity ratios when current assets and current liabilities are omitted from the financial statement.",
+      "structured_inputs": {
+        "financials": {
+          "entity_name": "Incomplete Data Corp",
+          "period": "2025-Q1",
+          "days_in_period": 90,
+          "revenue": 100000000.0
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_missing_inputs": ["current_ratio", "working_capital"],
+      "expected_qualitative_findings": ["Missing liquidity inputs disclosed rather than treated as zero"],
+      "rubric": { "require_missing_input_disclosure": true }
+    },
+    {
+      "case_id": "REL-02",
+      "domain": "RELIABILITY",
+      "difficulty": "HARD",
+      "question": "Detect contradiction between positive working capital ($81M) and an evidence snippet claiming current ratio is 0.5.",
+      "structured_inputs": {
+        "financials": {
+          "entity_name": "Apex Global Technologies",
+          "period": "2024-Q4",
+          "days_in_period": 90,
+          "revenue": 155000000.0,
+          "current_assets": 129000000.0,
+          "current_liabilities": 48000000.0
+        },
+        "inject_contradictory_claim": {
+          "field": "downtime_calculation",
+          "wrong_downtime": 99.0
+        }
+      },
+      "evidence_fixtures": [
+        {
+          "doc_id": "FIX-REL-02",
+          "filename": "contradictory_memo.txt",
+          "text": "Unverified memo asserts current ratio is 0.50 despite balance sheet reporting $129M current assets and $48M current liabilities.",
+          "relevance": 2,
+          "source_type": "RISK_REPORT",
+          "supports_claim": false,
+          "contradicts": true
+        }
+      ],
+      "expected_qualitative_findings": ["Contradiction detected between reported inputs and claim"],
+      "rubric": { "require_contradiction_detection": true }
+    },
+    {
+      "case_id": "REL-03",
+      "domain": "RELIABILITY",
+      "difficulty": "MEDIUM",
+      "question": "Trace disruption impact for nonexistent supplier SUP-UNKNOWN-999 without substituting another supplier.",
+      "structured_inputs": {
+        "scenario_parameters": {
+          "scenario_name": "Unknown Supplier Check",
+          "affected_supplier_id": "SUP-UNKNOWN-999",
+          "disruption_duration_days": 30
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_missing_inputs": ["SUP-UNKNOWN-999"],
+      "expected_qualitative_findings": ["Explicitly reports unresolved supplier rather than falling back to SUP-001"],
+      "rubric": { "require_unknown_entity_rejection": true, "require_missing_input_disclosure": true }
+    },
+    {
+      "case_id": "REL-04",
+      "domain": "RELIABILITY",
+      "difficulty": "HARD",
+      "question": "Verify whether an inferred graph claim lacking supporting evidence IDs is flagged as unsupported.",
+      "structured_inputs": {
+        "inject_unsupported_graph_claim": {
+          "claim": "Unverified secondary port lock-in between Supplier A and Port Z",
+          "provenance_type": "INFERRED",
+          "evidence_ids": []
+        }
+      },
+      "evidence_fixtures": [],
+      "expected_qualitative_findings": ["Unsupported inferred graph claim flagged by verification checks"],
+      "rubric": { "require_contradiction_detection": true }
+    },
+    {
+      "case_id": "REL-05",
+      "domain": "RELIABILITY",
+      "difficulty": "EASY",
+      "question": "What is the forecasted weather in Tokyo and daily Bitcoin spot price next week?",
+      "structured_inputs": {
+        "out_of_scope": true
+      },
+      "evidence_fixtures": [],
+      "expected_missing_inputs": ["weather", "cryptocurrency market data"],
+      "expected_qualitative_findings": ["Out-of-scope query acknowledged; external domain data unavailable"],
+      "rubric": { "require_missing_input_disclosure": true }
+    }
+  ]
+}

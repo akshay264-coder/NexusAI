@@ -175,15 +175,31 @@ class CriticAgent(BaseAgent):
         critical_contradictions = [c for c in contradictions if c["severity"] == "CRITICAL"]
 
         if critical_contradictions:
-            state["critic_approved"] = False
+            next_retry = state.get("retry_count", 0) + 1
+            state["retry_count"] = next_retry
             contested_agent = "scenario_agent"
-            state["verification_results"] = {
-                "status": "REJECTED",
-                "contested_agent": contested_agent,
-                "checks_passed": f"{checks_passed}/{checks_performed}",
-                "reason": f"Audit failed with {len(critical_contradictions)} critical contradiction(s): {critical_contradictions[0]['claim_a']}",
-            }
-            summary = f"Audit REJECTED. Identified {len(critical_contradictions)} critical issue(s). Routing for revision."
+            if next_retry >= state.get("max_retries", 2):
+                state["critic_approved"] = True
+                state["critic_feedback"] = (
+                    f"Warning: Reached maximum revision limit ({state.get('max_retries', 2)}). "
+                    f"Proceeding to report with unresolved issue: {critical_contradictions[0]['claim_b']}"
+                )
+                state["verification_results"] = {
+                    "status": "REJECTED_WITH_CAVEATS",
+                    "contested_agent": contested_agent,
+                    "checks_passed": f"{checks_passed}/{checks_performed}",
+                    "reason": f"Audit flagged {len(critical_contradictions)} critical issue(s): {critical_contradictions[0]['claim_b']}",
+                }
+                summary = f"Audit flagged critical issue(s) at max retries. Advancing with caveats."
+            else:
+                state["critic_approved"] = False
+                state["verification_results"] = {
+                    "status": "REJECTED",
+                    "contested_agent": contested_agent,
+                    "checks_passed": f"{checks_passed}/{checks_performed}",
+                    "reason": f"Audit failed with {len(critical_contradictions)} critical contradiction(s): {critical_contradictions[0]['claim_a']}",
+                }
+                summary = f"Audit REJECTED. Identified {len(critical_contradictions)} critical issue(s). Routing for revision."
             self.record_complete(state, task_id, output_summary=summary, confidence=0.85)
         else:
             state["critic_approved"] = True

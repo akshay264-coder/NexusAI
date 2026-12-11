@@ -9,6 +9,7 @@ export type NavTab =
   | 'scenarios'
   | 'reports'
   | 'data-sources'
+  | 'evaluation'
   | 'settings';
 
 export interface HealthServiceStatus {
@@ -527,4 +528,124 @@ export interface ConnectorSyncResponse {
   synced_at: string;
   is_demo_fallback: boolean;
   records: Array<Record<string, unknown>>;
+}
+
+export interface BenchmarkDatasetMeta {
+  dataset_id: string;
+  version: string;
+  description: string;
+  is_synthetic: boolean;
+  total_cases: number;
+  domain_breakdown: Record<string, number>;
+}
+
+export interface BenchmarkCase {
+  case_id: string;
+  domain: string;
+  difficulty: string;
+  question: string;
+  expected_numbers: Record<string, number>;
+  expected_risk_paths: string[];
+  expected_missing_inputs: string[];
+  expected_assumptions: string[];
+}
+
+export interface AggregateMetrics {
+  config_id: string;
+  total_cases: number;
+  completed_cases: number;
+  not_applicable_cases: number;
+  failed_cases: number;
+  completion_rate: number;
+  error_rate: number;
+  numerical_accuracy?: number | null;
+  mean_absolute_error?: number | null;
+  classification_accuracy?: number | null;
+  retrieval_precision_at_k?: number | null;
+  retrieval_recall_at_k?: number | null;
+  retrieval_mrr?: number | null;
+  retrieval_ndcg?: number | null;
+  graph_path_precision?: number | null;
+  graph_path_recall?: number | null;
+  graph_path_completeness?: number | null;
+  citation_coverage?: number | null;
+  claim_support_rate?: number | null;
+  unsupported_claim_rate?: number | null;
+  assumption_disclosure_rate?: number | null;
+  missing_data_disclosure_rate?: number | null;
+  contradiction_detection_rate?: number | null;
+  overall_score?: number | null;
+  avg_latency_ms: number;
+  total_tokens?: number | null;
+  total_cost_usd?: number | null;
+}
+
+export interface CaseScoreBreakdown {
+  case_id: string;
+  domain: string;
+  config_id: string;
+  status: string;
+  numerical_accuracy?: number | null;
+  mean_absolute_error?: number | null;
+  graph_path_recall?: number | null;
+  citation_coverage?: number | null;
+  contradiction_detection_rate?: number | null;
+  overall_case_score?: number | null;
+  latency_ms: number;
+  output: {
+    status: string;
+    error_message?: string | null;
+    predicted_numbers: Record<string, number>;
+    qualitative_findings: string[];
+    predicted_risk_paths: string[];
+    retrieved_doc_ids: string[];
+    citations: Array<Record<string, unknown>>;
+    disclosed_missing_inputs: string[];
+    disclosed_assumptions: string[];
+    detected_contradictions: string[];
+  };
+}
+
+export interface ExperimentRecord {
+  experiment_id: string;
+  experiment_name: string;
+  status: string;
+  created_at: string;
+  completed_at?: string | null;
+  benchmark_version: string;
+  dataset_id: string;
+  dataset_version: string;
+  configs_evaluated: string[];
+  model_name: string;
+  provider: string;
+  aggregate_metrics: Record<string, AggregateMetrics>;
+  case_results: CaseScoreBreakdown[];
+  runtime_ms: number;
+  execution_errors: string[];
+}
+
+export interface AblationComparisonItem {
+  ablation_id: string;
+  name: string;
+  baseline_variant: string;
+  treatment_variant: string;
+  baseline_metrics: AggregateMetrics;
+  treatment_metrics: AggregateMetrics;
+  delta_overall_score?: number | null;
+  delta_citation_coverage?: number | null;
+  delta_graph_path_recall?: number | null;
+  delta_contradiction_detection?: number | null;
+  delta_latency_ms: number;
+  measured_conclusion: string;
+}
+
+export interface ScenarioBenchmarkItem {
+  scenario_key: string;
+  scenario_name: string;
+  disruption_type: string;
+  parameters: Record<string, unknown>;
+  expected_outcomes: Record<string, number>;
+  config_results: Record<string, CaseScoreBreakdown>;
+  assumptions: string[];
+  missing_inputs: string[];
 }

@@ -12,6 +12,7 @@ import { KnowledgeGraphPage } from './pages/KnowledgeGraphPage';
 import { ScenarioLabPage } from './pages/ScenarioLabPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { DataSourcesPage } from './pages/DataSourcesPage';
+import { EvaluationPage } from './pages/EvaluationPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 export const App: React.FC = () => {
@@ -70,6 +71,7 @@ export const App: React.FC = () => {
           {activeTab === 'scenarios' && <ScenarioLabPage />}
           {activeTab === 'reports' && <ReportsPage />}
           {activeTab === 'data-sources' && <DataSourcesPage />}
+          {activeTab === 'evaluation' && <EvaluationPage />}
           {activeTab === 'settings' && <SettingsPage />}
         </main>
       </div>

@@ -98,3 +98,45 @@ class Recommendation(Base):
     updated_at = Column(DateTime(timezone=True), default=get_utc_now, onupdate=get_utc_now)
 
     investigation = relationship("Investigation", back_populates="recommendations")
+
+
+class ExperimentRun(Base):
+    __tablename__ = "experiment_runs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    experiment_name = Column(String(255), nullable=False)
+    status = Column(String(50), nullable=False, default="RUNNING")  # RUNNING, COMPLETED, FAILED
+    benchmark_version = Column(String(50), nullable=False, default="1.0.0")
+    dataset_id = Column(String(100), nullable=False)
+    dataset_version = Column(String(50), nullable=False)
+    configs_evaluated = Column(JSON, nullable=False)
+    model_name = Column(String(100), nullable=False)
+    provider = Column(String(100), nullable=False)
+    prompt_version = Column(String(50), nullable=False, default="v1.0")
+    temperature = Column(Float, nullable=False, default=0.0)
+    retrieval_params = Column(JSON, nullable=True)
+    experiment_params = Column(JSON, nullable=True)
+    aggregate_metrics = Column(JSON, nullable=True)
+    runtime_ms = Column(Float, nullable=True, default=0.0)
+    execution_errors = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    case_results = relationship("ExperimentCaseResult", back_populates="experiment", cascade="all, delete-orphan")
+
+
+class ExperimentCaseResult(Base):
+    __tablename__ = "experiment_case_results"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    experiment_id = Column(String(36), ForeignKey("experiment_runs.id"), nullable=False)
+    case_id = Column(String(100), nullable=False)
+    domain = Column(String(50), nullable=False)
+    config_id = Column(String(100), nullable=False)
+    status = Column(String(50), nullable=False)
+    overall_case_score = Column(Float, nullable=True)
+    latency_ms = Column(Float, nullable=False, default=0.0)
+    score_payload = Column(JSON, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+    experiment = relationship("ExperimentRun", back_populates="case_results")

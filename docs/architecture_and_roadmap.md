@@ -287,9 +287,9 @@ flowchart TD
 - [x] **Milestone 6: Frontend Development & Integration (Phase 6)**
   - 10 complete enterprise screens matching dark navy/charcoal design system.
   - Interactive charts, React Flow graphs, real-time agent status streaming.
-- [ ] **Milestone 7: Evaluation Framework & Benchmarks (Phase 7)**
-  - Comparison runner (Single Agent vs Multi-Agent vs Deterministic).
-  - Quantitative benchmark metrics (precision, recall, calculation accuracy, cost, latency).
+- [x] **Milestone 7: Evaluation Framework & Benchmarks (Phase 7)**
+  - Comparison runner (Deterministic Baseline vs Single-Agent RAG vs Multi-Agent RAG vs Graph-Enhanced Multi-Agent RAG).
+  - Quantitative benchmark metrics, 9 scenario benchmarks, 3 ablation studies, persistent Experiment Registry, and Frontend Evaluation workspace.
 - [ ] **Milestone 8: Docker, Hardening & Final Documentation (Phase 8)**
   - Docker Compose setup, comprehensive README, API documentation.
 

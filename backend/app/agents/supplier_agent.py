@@ -52,41 +52,47 @@ class SupplierAgent(BaseAgent):
             }
             state["evidence_references"].append(ev)
 
-            # RAG Retrieval: Query knowledge base for supplier agreements and facility records
-            retrieved_docs = default_retriever.search(
-                RetrievalQuery(query="supplier single source annual spend lead time procurement", top_k=2)
-            )
-            for r in retrieved_docs:
-                state["evidence_references"].append({
-                    "id": r.evidence_id,
-                    "source_type": r.source_type,
-                    "source_name": r.doc_name,
-                    "page_or_row": r.page_or_row,
-                    "extracted_text": r.text,
-                    "claim_supported": f"Supplier record validated via {r.retrieval_type} retrieval (score {r.score:.2f})",
-                    "verification_status": "VERIFIED",
-                    "confidence_score": min(0.99, max(0.80, r.score)),
-                })
+            # RAG Retrieval: Query knowledge base for supplier agreements and facility records when enabled
+            flags = state.get("eval_flags") or {}
+            if flags.get("use_rag", True):
+                retriever = flags.get("retriever") or default_retriever
+                top_k = int(flags.get("top_k", 2))
+                retrieved_docs = retriever.search(
+                    RetrievalQuery(query=f"supplier single source annual spend lead time procurement {state['user_query']}", top_k=top_k)
+                )
+                for r in retrieved_docs:
+                    state["evidence_references"].append({
+                        "id": r.evidence_id,
+                        "doc_id": r.doc_id,
+                        "source_type": r.source_type,
+                        "source_name": r.doc_name,
+                        "page_or_row": r.page_or_row,
+                        "extracted_text": r.text,
+                        "claim_supported": f"Supplier record validated via {r.retrieval_type} retrieval (score {r.score:.2f})",
+                        "verification_status": "VERIFIED",
+                        "confidence_score": min(0.99, max(0.80, r.score)),
+                    })
 
             if "supplier_analysis" not in state["completed_subtasks"]:
                 state["completed_subtasks"].append("supplier_analysis")
 
-            # Graph Context: map supplier dependencies & connected facilities/components
-            kg = get_graph_engine()
-            supp_deps = []
-            for s in suppliers[:5]:
-                tr = kg.traverse(
-                    TraversalRequest(start_entity_id=s.supplier_id, direction="downstream", max_depth=3, limit_paths=5)
-                )
-                if tr.found:
-                    supp_deps.append({
-                        "supplier_id": s.supplier_id,
-                        "name": s.name,
-                        "connected_nodes": [n.id for n in tr.reachable_nodes],
-                    })
-            graph_ctx = state.get("graph_context") or {}
-            graph_ctx["supplier_dependencies"] = supp_deps
-            state["graph_context"] = graph_ctx
+            # Graph Context: map supplier dependencies & connected facilities/components when enabled
+            if flags.get("use_graph", True):
+                kg = get_graph_engine()
+                supp_deps = []
+                for s in suppliers[:5]:
+                    tr = kg.traverse(
+                        TraversalRequest(start_entity_id=s.supplier_id, direction="downstream", max_depth=3, limit_paths=5)
+                    )
+                    if tr.found:
+                        supp_deps.append({
+                            "supplier_id": s.supplier_id,
+                            "name": s.name,
+                            "connected_nodes": [n.id for n in tr.reachable_nodes],
+                        })
+                graph_ctx = state.get("graph_context") or {}
+                graph_ctx["supplier_dependencies"] = supp_deps
+                state["graph_context"] = graph_ctx
 
             summary = (
                 f"Audited {report.total_suppliers} suppliers ($ {report.total_annual_spend_usd:,.0f} spend). "

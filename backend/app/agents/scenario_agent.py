@@ -41,26 +41,30 @@ class ScenarioAgent(BaseAgent):
             )
             state["scenario_findings"] = sim_result.model_dump()
 
-            # 4. Call deterministic Cross-Domain Propagation Engine (shared Knowledge Graph!)
-            prop_engine = CrossDomainPropagationEngine(graph_engine=get_graph_engine())
-            prop_result = prop_engine.trace_disruption(
-                supplier_id=params.affected_supplier_id or "SUP-001",
-                disruption_days=params.disruption_duration_days,
-                alternative_supplier_available=params.alternative_supplier_available,
-                alternative_lead_time_delay_days=params.alternative_supplier_lead_time_delay_days,
-            )
-            state["propagation_findings"] = prop_result.model_dump()
+            # 4. Call deterministic Cross-Domain Propagation Engine when graph is enabled
+            flags = state.get("eval_flags") or {}
+            if flags.get("use_graph", True):
+                prop_engine = CrossDomainPropagationEngine(graph_engine=get_graph_engine())
+                prop_result = prop_engine.trace_disruption(
+                    supplier_id=params.affected_supplier_id or "SUP-001",
+                    disruption_days=params.disruption_duration_days,
+                    alternative_supplier_available=params.alternative_supplier_available,
+                    alternative_lead_time_delay_days=params.alternative_supplier_lead_time_delay_days,
+                )
+                state["propagation_findings"] = prop_result.model_dump()
 
-            graph_ctx = state.get("graph_context") or {}
-            graph_ctx["propagation_summary"] = {
-                "origin_supplier_id": prop_result.origin_supplier_id,
-                "found": prop_result.found,
-                "hop_count": len(prop_result.propagation_chain),
-                "impacted_components": prop_result.impacted_components,
-                "impacted_products": prop_result.impacted_products,
-                "total_financial_exposure_usd": prop_result.total_financial_exposure_usd,
-            }
-            state["graph_context"] = graph_ctx
+                graph_ctx = state.get("graph_context") or {}
+                graph_ctx["propagation_summary"] = {
+                    "origin_supplier_id": prop_result.origin_supplier_id,
+                    "found": prop_result.found,
+                    "hop_count": len(prop_result.propagation_chain),
+                    "impacted_components": prop_result.impacted_components,
+                    "impacted_products": prop_result.impacted_products,
+                    "total_financial_exposure_usd": prop_result.total_financial_exposure_usd,
+                }
+                state["graph_context"] = graph_ctx
+            else:
+                state["propagation_findings"] = None
 
             # 5. Register evidence references
             ev1: EvidenceItemRef = {
@@ -82,6 +86,10 @@ class ScenarioAgent(BaseAgent):
 
             if "scenario_simulation" not in state["completed_subtasks"]:
                 state["completed_subtasks"].append("scenario_simulation")
+
+            # If revisiting after a Critic rejection, clear verification_results so Critic re-audits
+            if (state.get("verification_results") or {}).get("status") == "REJECTED":
+                state["verification_results"] = None
 
             summary = (
                 f"Simulated {params.scenario_name} ({params.disruption_duration_days} days). "

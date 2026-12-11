@@ -9,6 +9,7 @@ import {
   Sliders,
   FileText,
   Database,
+  FlaskConical,
   Settings,
   ShieldCheck,
   ChevronLeft,
@@ -27,6 +28,7 @@ export const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.Component
   { id: 'scenarios', label: 'Scenario Lab', icon: Sliders },
   { id: 'reports', label: 'Reports', icon: FileText },
   { id: 'data-sources', label: 'Data Sources', icon: Database },
+  { id: 'evaluation', label: 'Evaluation & Benchmarks', icon: FlaskConical },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 

@@ -1,4 +1,7 @@
 import {
+  AblationComparisonItem,
+  BenchmarkCase,
+  BenchmarkDatasetMeta,
   ConnectorStatus,
   ConnectorSyncResponse,
   CrossDomainPropagationResult,
@@ -6,6 +9,7 @@ import {
   DocumentUploadResponse,
   EntityResolutionResult,
   EvidenceSearchResult,
+  ExperimentRecord,
   FinancialAnalysisReport,
   GraphNodeDetail,
   GraphStatistics,
@@ -15,6 +19,7 @@ import {
   Investigation,
   InvestigationResults,
   OperationalAnalysisReport,
+  ScenarioBenchmarkItem,
   ScenarioComparisonResult,
   ScenarioParameters,
   ScenarioSimulationResult,
@@ -189,4 +194,43 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ target_entity: targetEntity, query_params: {} }),
     }),
+
+  // Evaluation & Benchmarks (Phase 7)
+  fetchBenchmarkDatasets: (): Promise<BenchmarkDatasetMeta[]> =>
+    request<BenchmarkDatasetMeta[]>('/evaluation/datasets'),
+
+  fetchBenchmarkCases: (domain?: string): Promise<BenchmarkCase[]> =>
+    request<BenchmarkCase[]>(`/evaluation/cases${domain ? `?domain=${encodeURIComponent(domain)}` : ''}`),
+
+  runEvaluationExperiment: (payload: {
+    configs: string[];
+    domains?: string[];
+    experiment_name?: string;
+    top_k?: number;
+  }): Promise<ExperimentRecord> =>
+    request<ExperimentRecord>('/evaluation/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  fetchExperiments: (): Promise<ExperimentRecord[]> =>
+    request<ExperimentRecord[]>('/evaluation/experiments'),
+
+  fetchExperimentDetails: (experimentId: string): Promise<ExperimentRecord> =>
+    request<ExperimentRecord>(`/evaluation/experiments/${encodeURIComponent(experimentId)}`),
+
+  repeatExperiment: (experimentId: string): Promise<ExperimentRecord> =>
+    request<ExperimentRecord>(`/evaluation/experiments/${encodeURIComponent(experimentId)}/repeat`, {
+      method: 'POST',
+    }),
+
+  compareExperiments: (expA: string, expB: string): Promise<Record<string, unknown>> =>
+    request(`/evaluation/compare-experiments?exp_a=${encodeURIComponent(expA)}&exp_b=${encodeURIComponent(expB)}`),
+
+  runScenarioBenchmarks: (): Promise<ScenarioBenchmarkItem[]> =>
+    request<ScenarioBenchmarkItem[]>('/evaluation/scenarios/run', { method: 'POST' }),
+
+  runAblations: (): Promise<AblationComparisonItem[]> =>
+    request<AblationComparisonItem[]>('/evaluation/ablations/run', { method: 'POST' }),
 };

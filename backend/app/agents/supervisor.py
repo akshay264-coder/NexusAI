@@ -41,17 +41,23 @@ class SupervisorAgent(BaseAgent):
         state["current_phase"] = "SPECIALIST_ANALYSIS"
         state["next_agent"] = "financial_agent"
 
-        # Initialize shared Knowledge Graph context
-        kg = get_graph_engine()
-        stats = kg.get_statistics()
-        state["graph_context"] = {
-            "graph_analysis_required": True,
-            "statistics": stats.model_dump(),
-            "supplier_dependencies": [],
-            "operational_paths": [],
-            "financial_exposure_paths": [],
-            "graph_claims": [],
-        }
+        # Initialize shared Knowledge Graph context when enabled
+        flags = state.get("eval_flags") or {}
+        if flags.get("use_graph", True):
+            kg = get_graph_engine()
+            stats = kg.get_statistics()
+            existing_ctx = state.get("graph_context") or {}
+            state["graph_context"] = {
+                **existing_ctx,
+                "graph_analysis_required": True,
+                "statistics": stats.model_dump(),
+                "supplier_dependencies": existing_ctx.get("supplier_dependencies", []),
+                "operational_paths": existing_ctx.get("operational_paths", []),
+                "financial_exposure_paths": existing_ctx.get("financial_exposure_paths", []),
+                "graph_claims": existing_ctx.get("graph_claims", []),
+            }
+        else:
+            state["graph_context"] = None
 
         self.record_complete(
             state,
@@ -85,8 +91,18 @@ class SupervisorAgent(BaseAgent):
             if "scenario_simulation" not in completed and state.get("scenario_findings") is None:
                 return "scenario_agent"
 
-        # 3. All domain analyses complete -> Route to Critic for verification
-        if not state.get("critic_approved", False) and state.get("verification_results") is None:
+        # 3. All domain analyses complete -> Route to Critic for verification (unless disabled in ablation)
+        flags = state.get("eval_flags") or {}
+        if not flags.get("use_critic", True):
+            if state.get("verification_results") is None:
+                state["critic_approved"] = True
+                state["critic_feedback"] = "Critic verification disabled by ablation configuration."
+                state["verification_results"] = {
+                    "status": "SKIPPED",
+                    "checks_passed": "0/0",
+                    "reason": "Critic disabled for controlled ablation.",
+                }
+        elif not state.get("critic_approved", False) and state.get("verification_results") is None:
             return "critic_agent"
 
         # 4. Handle Critic Rejection & Bounded Revision

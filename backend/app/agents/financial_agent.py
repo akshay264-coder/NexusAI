@@ -63,40 +63,46 @@ class FinancialAgent(BaseAgent):
             }
             state["evidence_references"].extend([ev1, ev2])
 
-            # RAG Retrieval: Query knowledge base for relevant document evidence
-            retrieved_docs = default_retriever.search(
-                RetrievalQuery(query=f"revenue cogs cash inventory balance sheet {statement.entity_name}", top_k=2)
-            )
-            for r in retrieved_docs:
-                state["evidence_references"].append({
-                    "id": r.evidence_id,
-                    "source_type": r.source_type,
-                    "source_name": r.doc_name,
-                    "page_or_row": r.page_or_row,
-                    "extracted_text": r.text,
-                    "claim_supported": f"Corporate filing verified via {r.retrieval_type} retrieval (score {r.score:.2f})",
-                    "verification_status": "VERIFIED",
-                    "confidence_score": min(0.99, max(0.80, r.score)),
-                })
+            # RAG Retrieval: Query knowledge base for relevant document evidence when enabled
+            flags = state.get("eval_flags") or {}
+            if flags.get("use_rag", True):
+                retriever = flags.get("retriever") or default_retriever
+                top_k = int(flags.get("top_k", 2))
+                retrieved_docs = retriever.search(
+                    RetrievalQuery(query=f"revenue cogs cash inventory balance sheet {statement.entity_name} {state['user_query']}", top_k=top_k)
+                )
+                for r in retrieved_docs:
+                    state["evidence_references"].append({
+                        "id": r.evidence_id,
+                        "doc_id": r.doc_id,
+                        "source_type": r.source_type,
+                        "source_name": r.doc_name,
+                        "page_or_row": r.page_or_row,
+                        "extracted_text": r.text,
+                        "claim_supported": f"Corporate filing verified via {r.retrieval_type} retrieval (score {r.score:.2f})",
+                        "verification_status": "VERIFIED",
+                        "confidence_score": min(0.99, max(0.80, r.score)),
+                    })
 
             if "financial_analysis" not in state["completed_subtasks"]:
                 state["completed_subtasks"].append("financial_analysis")
 
-            # Graph Context: trace upstream exposure paths feeding Corporate Revenue & Debt Covenant
-            kg = get_graph_engine()
-            cov_trace = kg.traverse(
-                TraversalRequest(start_entity_id="FIN-DEBT-COVENANT", direction="upstream", max_depth=4, limit_paths=10)
-            )
-            graph_ctx = state.get("graph_context") or {}
-            graph_ctx["financial_exposure_paths"] = [
-                {
-                    "path": [n.id for n in p.ordered_nodes],
-                    "hop_count": p.hop_count,
-                    "provenance": [pt.value for pt in p.provenance_statuses],
-                }
-                for p in cov_trace.paths[:5]
-            ]
-            state["graph_context"] = graph_ctx
+            # Graph Context: trace upstream exposure paths when enabled
+            if flags.get("use_graph", True):
+                kg = get_graph_engine()
+                cov_trace = kg.traverse(
+                    TraversalRequest(start_entity_id="FIN-DEBT-COVENANT", direction="upstream", max_depth=4, limit_paths=10)
+                )
+                graph_ctx = state.get("graph_context") or {}
+                graph_ctx["financial_exposure_paths"] = [
+                    {
+                        "path": [n.id for n in p.ordered_nodes],
+                        "hop_count": p.hop_count,
+                        "provenance": [pt.value for pt in p.provenance_statuses],
+                    }
+                    for p in cov_trace.paths[:5]
+                ]
+                state["graph_context"] = graph_ctx
 
             summary = (
                 f"Completed financial analysis for {statement.entity_name}. "

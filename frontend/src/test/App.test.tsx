@@ -33,6 +33,15 @@ vi.mock('../services/api', async () => {
       searchEvidence: vi.fn(),
       fetchConnectorsStatus: vi.fn(),
       syncConnector: vi.fn(),
+      fetchBenchmarkDatasets: vi.fn(),
+      fetchBenchmarkCases: vi.fn(),
+      runEvaluationExperiment: vi.fn(),
+      fetchExperiments: vi.fn(),
+      fetchExperimentDetails: vi.fn(),
+      repeatExperiment: vi.fn(),
+      compareExperiments: vi.fn(),
+      runScenarioBenchmarks: vi.fn(),
+      runAblations: vi.fn(),
     },
   };
 });
@@ -233,6 +242,13 @@ beforeEach(() => {
   vi.mocked(api.fetchConnectorsStatus).mockResolvedValue([
     { source_name: 'SEC EDGAR', endpoint_url: 'https://data.sec.gov', is_available: true, is_demo_fallback: true, records_synced: 2, status_message: 'Archival demo mode' },
   ]);
+  vi.mocked(api.fetchBenchmarkDatasets).mockResolvedValue([
+    { dataset_id: 'nexus_benchmark_v1', version: '1.0.0', description: 'Controlled', is_synthetic: true, total_cases: 33, domain_breakdown: {} },
+  ]);
+  vi.mocked(api.fetchBenchmarkCases).mockResolvedValue([
+    { case_id: 'FIN-01', domain: 'FINANCIAL', difficulty: 'MEDIUM', question: 'Assess liquidity deterioration', expected_numbers: { current_ratio: 0.8 }, expected_risk_paths: [], expected_missing_inputs: [], expected_assumptions: [] },
+  ]);
+  vi.mocked(api.fetchExperiments).mockResolvedValue([]);
 });
 
 describe('NexusAI Frontend Phase 6', () => {
@@ -372,6 +388,74 @@ describe('NexusAI Frontend Phase 6', () => {
     fireEvent.click(screen.getByRole('button', { name: /Data Sources/i }));
     await waitFor(() => {
       expect(screen.getByText('SEC EDGAR')).toBeInTheDocument();
+    });
+  });
+
+  it('runs Evaluation & Benchmarks and renders comparison metrics', async () => {
+    vi.mocked(api.runEvaluationExperiment).mockResolvedValue({
+      experiment_id: 'EXP-1',
+      experiment_name: 'Benchmark (ALL)',
+      status: 'COMPLETED',
+      created_at: new Date().toISOString(),
+      benchmark_version: '1.0.0',
+      dataset_id: 'nexus_benchmark_v1',
+      dataset_version: '1.0.0',
+      configs_evaluated: ['CONFIG_D_GRAPH_MULTI_AGENT_RAG'],
+      model_name: 'deterministic-demo-v1',
+      provider: 'demo',
+      aggregate_metrics: {
+        CONFIG_D_GRAPH_MULTI_AGENT_RAG: {
+          config_id: 'CONFIG_D_GRAPH_MULTI_AGENT_RAG',
+          total_cases: 1,
+          completed_cases: 1,
+          not_applicable_cases: 0,
+          failed_cases: 0,
+          completion_rate: 1.0,
+          error_rate: 0.0,
+          numerical_accuracy: 1.0,
+          graph_path_recall: 1.0,
+          citation_coverage: 1.0,
+          contradiction_detection_rate: 1.0,
+          overall_score: 1.0,
+          avg_latency_ms: 12.5,
+        },
+      },
+      case_results: [
+        {
+          case_id: 'FIN-01',
+          domain: 'FINANCIAL',
+          config_id: 'CONFIG_D_GRAPH_MULTI_AGENT_RAG',
+          status: 'COMPLETED',
+          numerical_accuracy: 1.0,
+          overall_case_score: 1.0,
+          latency_ms: 12.5,
+          output: {
+            status: 'COMPLETED',
+            predicted_numbers: { current_ratio: 0.8 },
+            qualitative_findings: [],
+            predicted_risk_paths: [],
+            retrieved_doc_ids: [],
+            citations: [],
+            disclosed_missing_inputs: [],
+            disclosed_assumptions: [],
+            detected_contradictions: [],
+          },
+        },
+      ],
+      runtime_ms: 12.5,
+      execution_errors: [],
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Evaluation & Benchmarks/i }));
+    await waitFor(() => {
+      expect(screen.getByText('33')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Run Benchmark Evaluation/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Measured Aggregate Metrics')).toBeInTheDocument();
+      expect(screen.getByText('Inspect: FIN-01')).toBeInTheDocument();
     });
   });
 });

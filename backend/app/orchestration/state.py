@@ -54,6 +54,7 @@ class InvestigationState(TypedDict):
     scenario_findings: Optional[Dict[str, Any]]
     propagation_findings: Optional[Dict[str, Any]]
     graph_context: Optional[Dict[str, Any]]
+    eval_flags: Optional[Dict[str, Any]]
 
     # Evidence & Audit Trail
     evidence_references: List[EvidenceItemRef]

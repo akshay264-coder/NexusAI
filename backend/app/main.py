@@ -9,6 +9,7 @@ from backend.app.api.v1.documents import router as documents_router
 from backend.app.api.v1.connectors import router as connectors_router
 from backend.app.api.v1.graph import router as graph_router
 from backend.app.api.v1.scenarios import router as scenarios_router
+from backend.app.api.v1.evaluation import router as evaluation_router
 
 # Initialize database schema upon application startup
 init_db()
@@ -42,6 +43,7 @@ app.include_router(documents_router, prefix=settings.API_V1_STR, tags=["RAG & Do
 app.include_router(connectors_router, prefix=settings.API_V1_STR, tags=["External Data Connectors"])
 app.include_router(graph_router, prefix=settings.API_V1_STR, tags=["Knowledge Graph"])
 app.include_router(scenarios_router, prefix=settings.API_V1_STR, tags=["Scenario Intelligence"])
+app.include_router(evaluation_router, prefix=settings.API_V1_STR, tags=["Evaluation & Benchmarks"])
 
 
 @app.get("/")
