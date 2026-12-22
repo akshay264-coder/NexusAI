@@ -30,6 +30,10 @@ import {
   EvidenceContextResponse,
   SynthesisFeedbackResponse,
   EvaluationSummary,
+  ScenarioSnapshot,
+  SnapshotCompareResponse,
+  SynthesisRunSummary,
+  SynthesisRunDetail,
   OperationalAnalysisReport,
   ScenarioBenchmarkItem,
   ScenarioComparisonResult,
@@ -511,4 +515,78 @@ export const api = {
 
   fetchEvaluationSummary: (): Promise<EvaluationSummary> =>
     request<EvaluationSummary>('/evaluation/summary'),
+
+  // Module 3: Scenario Snapshots, Comparison & Report Export
+  fetchScenarioSnapshots: (): Promise<ScenarioSnapshot[]> =>
+    request<ScenarioSnapshot[]>('/scenarios/snapshots'),
+
+  saveScenarioSnapshot: (payload: {
+    name: string;
+    description?: string | null;
+    parameters_json: Record<string, unknown>;
+    metrics_json: Record<string, unknown>;
+    narrative_report?: string | null;
+  }): Promise<ScenarioSnapshot> =>
+    request<ScenarioSnapshot>('/scenarios/snapshots', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteScenarioSnapshot: (snapshotId: string): Promise<{ message: string; id: string }> =>
+    request(`/scenarios/snapshots/${encodeURIComponent(snapshotId)}`, { method: 'DELETE' }),
+
+  compareScenarioSnapshots: (snapshotAId: string, snapshotBId: string): Promise<SnapshotCompareResponse> =>
+    request<SnapshotCompareResponse>('/scenarios/compare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ snapshot_a_id: snapshotAId, snapshot_b_id: snapshotBId }),
+    }),
+
+  exportReport: async (payload: {
+    format: 'pdf' | 'md' | 'csv';
+    title: string;
+    snapshot_a_id?: string | null;
+    snapshot_b_id?: string | null;
+    narrative_text?: string | null;
+    run_id?: string | null;
+  }): Promise<{ blob: Blob; filename: string }> => {
+    const token = getStoredAccessToken();
+    const headers = new Headers({ 'Content-Type': 'application/json' });
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const res = await fetch(`${API_BASE}/reports/export`, {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      let detail = `Export failed (${res.status})`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = String(body.detail);
+      } catch {
+        // ignore
+      }
+      throw new ApiError(res.status, detail);
+    }
+    const cd = res.headers.get('Content-Disposition') || '';
+    const match = /filename="?([^";]+)"?/.exec(cd);
+    const filename = match ? match[1] : `nexusai_report.${payload.format}`;
+    return { blob: await res.blob(), filename };
+  },
+
+  // Module 4: Saved Synthesis Runs History
+  fetchSynthesisRuns: (q?: string, limit = 30): Promise<SynthesisRunSummary[]> => {
+    const params = new URLSearchParams();
+    if (q && q.trim()) params.set('q', q.trim());
+    params.set('limit', String(limit));
+    return request<SynthesisRunSummary[]>(`/llm/runs?${params.toString()}`);
+  },
+
+  fetchSynthesisRun: (runId: string): Promise<SynthesisRunDetail> =>
+    request<SynthesisRunDetail>(`/llm/runs/${encodeURIComponent(runId)}`),
+
+  deleteSynthesisRun: (runId: string): Promise<{ message: string; id: string }> =>
+    request(`/llm/runs/${encodeURIComponent(runId)}`, { method: 'DELETE' }),
 };

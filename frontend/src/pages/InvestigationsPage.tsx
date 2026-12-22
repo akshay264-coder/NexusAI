@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw, Sparkles, ShieldCheck, Square, Zap, ThumbsUp, ThumbsDown, X } from 'lucide-react';
+import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw, Sparkles, ShieldCheck, Square, Zap, ThumbsUp, ThumbsDown, X, History, Trash2, RotateCcw } from 'lucide-react';
 import { API_BASE, api } from '../services/api';
 import {
   EvidenceContextResponse,
@@ -10,6 +10,7 @@ import {
   LLMStreamMeta,
   SseAgentEvent,
   StreamCitation,
+  SynthesisRunSummary,
 } from '../types';
 
 const FEEDBACK_REASONS = [
@@ -67,9 +68,15 @@ const SUGGESTED_QUESTIONS = [
 
 interface InvestigationsPageProps {
   llmConfig?: LLMConfigSnapshot | null;
+  initialRunId?: string | null;
+  onInitialRunConsumed?: () => void;
 }
 
-export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfig }) => {
+export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
+  llmConfig,
+  initialRunId = null,
+  onInitialRunConsumed,
+}) => {
   const { pushToast } = useToast();
   const [question, setQuestion] = useState(
     'What happens to our financial position if our main semiconductor supplier stops deliveries for 30 days?'
@@ -108,6 +115,12 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackSaved, setFeedbackSaved] = useState(false);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+
+  // Module 4: Collapsible Saved Runs History drawer
+  const [runsDrawerOpen, setRunsDrawerOpen] = useState(false);
+  const [savedRuns, setSavedRuns] = useState<SynthesisRunSummary[]>([]);
+  const [runsQuery, setRunsQuery] = useState('');
+  const [runsLoading, setRunsLoading] = useState(false);
 
   const loadList = async () => {
     setLoadingList(true);
@@ -155,6 +168,84 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
       abortRef.current?.abort();
     };
   }, []);
+
+  const loadSavedRuns = async (q?: string) => {
+    if (typeof api.fetchSynthesisRuns !== 'function') return;
+    setRunsLoading(true);
+    try {
+      const list = await api.fetchSynthesisRuns(q, 30);
+      setSavedRuns(list);
+    } catch {
+      setSavedRuns([]);
+    } finally {
+      setRunsLoading(false);
+    }
+  };
+
+  const handleReloadRun = async (runId: string) => {
+    if (typeof api.fetchSynthesisRun !== 'function') return;
+    try {
+      const run = await api.fetchSynthesisRun(runId);
+      setQuestion(run.prompt);
+      setSynthOutput(run.output_text || '');
+      setSynthCitations(run.citations_json || []);
+      setSynthRunId(run.id);
+      setSynthMeta({
+        mode: (run.llm_mode as 'demo' | 'ollama' | 'cloud') || 'demo',
+        provider: run.provider,
+        model: run.model,
+        is_demo_mode: run.llm_mode === 'demo',
+        run_id: run.id,
+        citations: run.citations_json || [],
+      });
+      setSynthDone({
+        done: true,
+        run_id: run.id,
+        provider: run.provider,
+        model: run.model,
+        is_demo_mode: run.llm_mode === 'demo',
+        latency_ms: run.latency_ms ?? undefined,
+        tokens_used: run.token_count ?? null,
+        error: run.status === 'error',
+      });
+      setSynthStatus(run.status === 'stopped' ? 'stopped' : run.status === 'error' ? 'error' : 'done');
+      setSynthError(null);
+      if (run.my_feedback) {
+        setFeedbackRating(run.my_feedback.rating);
+        setFeedbackReason(run.my_feedback.reason_tag || '');
+        setFeedbackComment(run.my_feedback.comment || '');
+        setFeedbackSaved(true);
+      } else {
+        setFeedbackRating(null);
+        setFeedbackReason('');
+        setFeedbackComment('');
+        setFeedbackSaved(false);
+      }
+      setRunsDrawerOpen(false);
+      pushToast(`Reloaded run "${run.title}".`, 'info');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Failed to reload saved run.', 'error');
+    }
+  };
+
+  const handleDeleteSavedRun = async (runId: string) => {
+    try {
+      await api.deleteSynthesisRun(runId);
+      setSavedRuns((prev) => prev.filter((r) => r.id !== runId));
+      if (synthRunId === runId) {
+        setSynthRunId(null);
+      }
+      pushToast('Deleted saved synthesis run.', 'info');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Failed to delete saved run.', 'error');
+    }
+  };
+
+  useEffect(() => {
+    if (initialRunId) {
+      handleReloadRun(initialRunId).finally(() => onInitialRunConsumed?.());
+    }
+  }, [initialRunId]);
 
   const handleStartSynthesis = async () => {
     if (!question.trim() || synthStatus === 'streaming') return;
@@ -497,6 +588,16 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
                   : `${llmConfig!.mode} · ${llmConfig!.effective_model}`}
               </span>
             )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setRunsDrawerOpen(true);
+                loadSavedRuns(runsQuery);
+              }}
+            >
+              <History className="h-3.5 w-3.5" strokeWidth={1.75} /> Saved Runs
+            </Button>
             {synthStatus === 'streaming' ? (
               <Button variant="danger" size="sm" onClick={handleStopSynthesis}>
                 <Square className="h-3 w-3 fill-current" /> Stop
@@ -898,6 +999,92 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
                     ))}
                   </div>
                 </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Saved Runs History Drawer */}
+      {runsDrawerOpen && (
+        <div
+          role="dialog"
+          aria-label="Saved synthesis runs history"
+          className="fixed inset-0 z-50 flex justify-end bg-black/40"
+          onClick={() => setRunsDrawerOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-nexus-surface border-l border-nexus-border h-full flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-nexus-border flex items-center justify-between gap-2">
+              <div className="text-[13px] font-semibold text-nexus-text inline-flex items-center gap-2">
+                <History className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />
+                Saved Synthesis Runs
+              </div>
+              <button
+                type="button"
+                onClick={() => setRunsDrawerOpen(false)}
+                aria-label="Close saved runs drawer"
+                className="p-1 rounded hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="p-3 border-b border-nexus-border flex gap-2">
+              <Input
+                type="search"
+                value={runsQuery}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setRunsQuery(val);
+                  loadSavedRuns(val);
+                }}
+                placeholder="Search saved runs..."
+                aria-label="Search saved synthesis runs"
+              />
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-nexus-border p-3 text-xs">
+              {runsLoading ? (
+                <LoadingState message="Loading saved runs..." />
+              ) : savedRuns.length === 0 ? (
+                <EmptyState title="No Saved Runs" description="Stream a synthesis above to persist runs here." />
+              ) : (
+                savedRuns.map((run) => {
+                  const dotTone =
+                    run.status === 'completed'
+                      ? 'bg-[var(--status-positive)]'
+                      : run.status === 'error'
+                      ? 'bg-[var(--status-critical)]'
+                      : 'bg-[var(--status-warning)]';
+                  return (
+                    <div key={run.id} className="py-3 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium text-nexus-text truncate flex items-center gap-1.5">
+                            <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${dotTone}`} aria-hidden="true" />
+                            <span className="truncate">{run.title}</span>
+                          </div>
+                          <div className="font-mono text-[10px] text-nexus-muted mt-0.5 tabular-nums">
+                            {run.llm_mode} · {run.model} · {run.status}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button variant="secondary" size="sm" onClick={() => handleReloadRun(run.id)}>
+                            <RotateCcw className="h-3 w-3" strokeWidth={1.75} /> Reload
+                          </Button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSavedRun(run.id)}
+                            aria-label={`Delete run ${run.title}`}
+                            className="p-1.5 rounded hover:bg-nexus-elevated text-[var(--status-critical)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>

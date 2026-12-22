@@ -860,3 +860,55 @@ export interface EvaluationSummary {
     created_at: string;
   }>;
 }
+
+export interface ScenarioSnapshot {
+  id: string;
+  name: string;
+  description?: string | null;
+  parameters_json: Record<string, unknown>;
+  metrics_json: Record<string, unknown>;
+  narrative_report?: string | null;
+  created_by?: string | null;
+  created_at: string;
+}
+
+export interface SnapshotCompareRow {
+  key: string;
+  label: string;
+  value_a: number | null;
+  value_b: number | null;
+  abs_delta: number | null;
+  pct_delta: number | null;
+  unit: string;
+}
+
+export interface SnapshotCompareResponse {
+  snapshot_a: ScenarioSnapshot;
+  snapshot_b: ScenarioSnapshot;
+  rows: SnapshotCompareRow[];
+}
+
+export interface SynthesisRunSummary {
+  id: string;
+  title: string;
+  prompt: string;
+  llm_mode: string;
+  provider: string;
+  model: string;
+  latency_ms?: number | null;
+  token_count?: number | null;
+  status: 'completed' | 'stopped' | 'error' | string;
+  citation_count: number;
+  created_by?: string | null;
+  created_at: string;
+}
+
+export interface SynthesisRunDetail extends SynthesisRunSummary {
+  output_text: string;
+  citations_json: StreamCitation[];
+  my_feedback?: {
+    rating: 'up' | 'down';
+    reason_tag?: string | null;
+    comment?: string | null;
+  } | null;
+}

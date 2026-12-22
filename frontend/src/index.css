@@ -122,3 +122,22 @@ dialog::backdrop {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) var(--bg-canvas);
 }
+
+/* Clean print stylesheet fallback for executive reports */
+@media print {
+  aside,
+  header,
+  .print-hide {
+    display: none !important;
+  }
+  main {
+    margin-left: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  body,
+  html {
+    background: #FFFFFF !important;
+    color: #18181B !important;
+  }
+}

@@ -7,7 +7,7 @@ import { Button, OverviewSkeleton, PageSkeleton, ToastProvider } from './compone
 import { AuthModal, AuthUser } from './components/auth/AuthModal';
 import { ThemeProvider } from './context/ThemeContext';
 import { api, getStoredAccessToken } from './services/api';
-import { HealthStatus, LLMConfigSnapshot, LLMConfigUpdatePayload, NavTab } from './types';
+import { HealthStatus, LLMConfigSnapshot, LLMConfigUpdatePayload, LLMMode, NavTab } from './types';
 
 // Route-level code splitting to keep initial entry bundle lean
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
@@ -36,6 +36,12 @@ export const App: React.FC = () => {
   const [authRequired, setAuthRequired] = useState(false);
   const [sessionVersion, setSessionVersion] = useState(0);
   const [graphRefreshVersion, setGraphRefreshVersion] = useState(0);
+  const [pendingRunId, setPendingRunId] = useState<string | null>(null);
+  const [reportContext, setReportContext] = useState<{
+    snapshotAId?: string;
+    snapshotBId?: string;
+    title?: string;
+  } | null>(null);
 
   useEffect(() => {
     api
@@ -121,6 +127,25 @@ export const App: React.FC = () => {
 
   const canSwitchLLM = !user || user.role === 'ADMIN' || user.role === 'ANALYST';
 
+  const handleQuickExport = async (format: 'pdf' | 'md' | 'csv') => {
+    try {
+      const { blob, filename } = await api.exportReport({
+        format,
+        title: reportContext?.title || 'NexusAI Executive Risk Brief',
+        snapshot_a_id: reportContext?.snapshotAId || null,
+        snapshot_b_id: reportContext?.snapshotBId || null,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setActiveTab('reports');
+    }
+  };
+
   const activeNav = NAV_ITEMS.find((i) => i.id === activeTab);
   const activeTitle = activeNav?.label || 'NexusAI';
 
@@ -194,13 +219,31 @@ export const App: React.FC = () => {
                   }
                 >
                   {activeTab === 'overview' && <OverviewPage onNavigate={setActiveTab} />}
-                  {activeTab === 'investigations' && <InvestigationsPage llmConfig={llmConfig} />}
+                  {activeTab === 'investigations' && (
+                    <InvestigationsPage
+                      llmConfig={llmConfig}
+                      initialRunId={pendingRunId}
+                      onInitialRunConsumed={() => setPendingRunId(null)}
+                    />
+                  )}
                   {activeTab === 'financial' && <FinancialPage />}
                   {activeTab === 'suppliers' && <SuppliersPage />}
                   {activeTab === 'operations' && <OperationsPage />}
                   {activeTab === 'graph' && <KnowledgeGraphPage refreshVersion={graphRefreshVersion} />}
-                  {activeTab === 'scenarios' && <ScenarioLabPage />}
-                  {activeTab === 'reports' && <ReportsPage />}
+                  {activeTab === 'scenarios' && (
+                    <ScenarioLabPage
+                      onSendToReports={(ctx) => {
+                        setReportContext(ctx);
+                        setActiveTab('reports');
+                      }}
+                    />
+                  )}
+                  {activeTab === 'reports' && (
+                    <ReportsPage
+                      reportContext={reportContext}
+                      llmConfig={llmConfig}
+                    />
+                  )}
                   {activeTab === 'data-sources' && (
                     <DataSourcesPage onDataSourcesChanged={() => setGraphRefreshVersion((v) => v + 1)} />
                   )}
@@ -224,6 +267,19 @@ export const App: React.FC = () => {
             onClose={() => setCmdOpen(false)}
             onNavigate={setActiveTab}
             onOpenAuth={() => setAuthModalOpen(true)}
+            canSwitchLLM={Boolean(user && canSwitchLLM)}
+            onSwitchLLMMode={(mode: LLMMode) => {
+              if (!user) {
+                setAuthModalOpen(true);
+                return;
+              }
+              handleUpdateLLMConfig({ mode }).catch(() => {});
+            }}
+            onOpenRun={(runId) => {
+              setPendingRunId(runId);
+              setActiveTab('investigations');
+            }}
+            onExportLatest={handleQuickExport}
           />
 
           <AuthModal

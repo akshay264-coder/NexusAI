@@ -58,6 +58,14 @@ vi.mock('../services/api', async () => {
       fetchEvidenceContext: vi.fn(),
       submitSynthesisFeedback: vi.fn(),
       fetchEvaluationSummary: vi.fn(),
+      fetchScenarioSnapshots: vi.fn(),
+      saveScenarioSnapshot: vi.fn(),
+      deleteScenarioSnapshot: vi.fn(),
+      compareScenarioSnapshots: vi.fn(),
+      exportReport: vi.fn(),
+      fetchSynthesisRuns: vi.fn(),
+      fetchSynthesisRun: vi.fn(),
+      deleteSynthesisRun: vi.fn(),
     },
   };
 });
@@ -276,6 +284,8 @@ beforeEach(() => {
     reason_tag_counts: {},
     latest_feedback: [],
   });
+  vi.mocked(api.fetchScenarioSnapshots).mockResolvedValue([]);
+  vi.mocked(api.fetchSynthesisRuns).mockResolvedValue([]);
   vi.mocked(api.fetchBootstrapStatus).mockResolvedValue({ needs_bootstrap: false });
   vi.mocked(api.fetchLLMConfig).mockResolvedValue({
     mode: 'demo',
@@ -844,5 +854,98 @@ describe('NexusAI Frontend Phase 6', () => {
         expect.objectContaining({ run_id: 'run-cit-1', rating: 'up' })
       );
     });
+  });
+
+  it('compares saved snapshots, sends to Reports, exports PDF, and reloads saved run via CommandPalette', async () => {
+    const snapA = {
+      id: 'snap-a',
+      name: 'Baseline Halt',
+      parameters_json: { disruption_duration_days: 45 },
+      metrics_json: { net_downtime_days: 15, delta_revenue_usd: -18750000 },
+      created_at: new Date().toISOString(),
+    };
+    const snapB = {
+      id: 'snap-b',
+      name: 'Dual Source Plan',
+      parameters_json: { disruption_duration_days: 45 },
+      metrics_json: { net_downtime_days: 5, delta_revenue_usd: -6250000 },
+      created_at: new Date().toISOString(),
+    };
+    vi.mocked(api.fetchScenarioSnapshots).mockResolvedValue([snapA, snapB]);
+    vi.mocked(api.compareScenarioSnapshots).mockResolvedValue({
+      snapshot_a: snapA,
+      snapshot_b: snapB,
+      rows: [
+        { key: 'net_downtime_days', label: 'Net Downtime', value_a: 15, value_b: 5, abs_delta: -10, pct_delta: -66.67, unit: 'days' },
+      ],
+    });
+    vi.mocked(api.exportReport).mockResolvedValue({
+      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      filename: 'risk_brief.pdf',
+    });
+    vi.mocked(api.fetchSynthesisRuns).mockResolvedValue([
+      {
+        id: 'run-hist-1',
+        title: 'Taiwan Semiconductor Brief',
+        prompt: 'Assess SUP-001 halt',
+        llm_mode: 'demo',
+        provider: 'demo-deterministic',
+        model: 'deterministic-rule-engine-v1',
+        status: 'completed',
+        citation_count: 0,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+    vi.mocked(api.fetchSynthesisRun).mockResolvedValue({
+      id: 'run-hist-1',
+      title: 'Taiwan Semiconductor Brief',
+      prompt: 'Assess SUP-001 halt',
+      output_text: 'Reloaded historical synthesis text.',
+      citations_json: [],
+      llm_mode: 'demo',
+      provider: 'demo-deterministic',
+      model: 'deterministic-rule-engine-v1',
+      status: 'completed',
+      citation_count: 0,
+      created_at: new Date().toISOString(),
+      my_feedback: null,
+    });
+
+    const createUrlOrig = URL.createObjectURL;
+    const revokeUrlOrig = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock');
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: /Scenario Lab/i }));
+      const cmpBtn = await screen.findByRole('button', { name: /Compare Two Snapshots/i });
+      fireEvent.click(cmpBtn);
+
+      await waitFor(() => {
+        expect(api.compareScenarioSnapshots).toHaveBeenCalledWith('snap-a', 'snap-b');
+        expect(screen.getByText('Net Downtime')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Send to Reports/i }));
+      const pdfBtn = await screen.findByRole('button', { name: /Export PDF/i });
+      fireEvent.click(pdfBtn);
+      await waitFor(() => {
+        expect(api.exportReport).toHaveBeenCalledWith(expect.objectContaining({ format: 'pdf' }));
+      });
+
+      // Open CommandPalette and click recent run to reload in InvestigationsPage
+      fireEvent.click(screen.getByRole('button', { name: /Open quick workspace search/i }));
+      const recentRunBtn = await screen.findByText('Taiwan Semiconductor Brief');
+      fireEvent.click(recentRunBtn);
+
+      await waitFor(() => {
+        expect(api.fetchSynthesisRun).toHaveBeenCalledWith('run-hist-1');
+        expect(screen.getByText('Reloaded historical synthesis text.')).toBeInTheDocument();
+      });
+    } finally {
+      URL.createObjectURL = createUrlOrig;
+      URL.revokeObjectURL = revokeUrlOrig;
+    }
   });
 });

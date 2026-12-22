@@ -22,7 +22,7 @@ from backend.app.core.llm_runtime import (
     resolve_effective_provider_and_model,
     update_runtime_llm_config,
 )
-from backend.app.models.investigation import SynthesisRun, UploadedDataRecord, User
+from backend.app.models.investigation import SynthesisFeedback, SynthesisRun, UploadedDataRecord, User
 from backend.app.rag.retriever import default_retriever
 from backend.app.schemas.rag import RetrievalQuery
 from backend.app.security.auth import UserRole, require_roles
@@ -328,3 +328,98 @@ async def stream_llm_response(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+def _run_summary_dict(r: SynthesisRun) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "title": r.title,
+        "prompt": r.prompt,
+        "llm_mode": r.llm_mode,
+        "provider": r.provider,
+        "model": r.model,
+        "latency_ms": r.latency_ms,
+        "token_count": r.token_count,
+        "status": r.status,
+        "citation_count": len(r.citations_json or []),
+        "created_by": r.created_by,
+        "created_at": r.created_at.isoformat() if r.created_at else "",
+    }
+
+
+@router.get("/runs")
+def list_synthesis_runs(
+    q: Optional[str] = Query(default=None),
+    limit: int = Query(default=30, ge=1, le=100),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+) -> List[Dict[str, Any]]:
+    """List saved synthesis runs newest first with optional prompt/title filter."""
+    query = db.query(SynthesisRun)
+    if q and q.strip():
+        needle = f"%{q.strip().lower()}%"
+        from sqlalchemy import func, or_
+
+        query = query.filter(
+            or_(
+                func.lower(SynthesisRun.title).like(needle),
+                func.lower(SynthesisRun.prompt).like(needle),
+            )
+        )
+    rows = query.order_by(SynthesisRun.created_at.desc()).limit(limit).all()
+    return [_run_summary_dict(r) for r in rows]
+
+
+@router.get("/runs/{run_id}")
+def get_synthesis_run(
+    run_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+) -> Dict[str, Any]:
+    """Fetch full saved synthesis run with output_text, citations, metrics, and current user's feedback."""
+    r = db.query(SynthesisRun).filter(SynthesisRun.id == run_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail=f"Synthesis run '{run_id}' not found.")
+    fb = (
+        db.query(SynthesisFeedback)
+        .filter(
+            SynthesisFeedback.run_id == run_id,
+            SynthesisFeedback.created_by == user.email,
+            SynthesisFeedback.evidence_id.is_(None),
+        )
+        .first()
+    )
+    data = _run_summary_dict(r)
+    data.update(
+        {
+            "output_text": r.output_text,
+            "citations_json": r.citations_json or [],
+            "my_feedback": (
+                {
+                    "rating": fb.rating,
+                    "reason_tag": fb.reason_tag,
+                    "comment": fb.comment,
+                }
+                if fb
+                else None
+            ),
+        }
+    )
+    return data
+
+
+@router.delete("/runs/{run_id}")
+def delete_synthesis_run(
+    run_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+) -> Dict[str, Any]:
+    """Delete a saved synthesis run (ADMIN or run owner only)."""
+    r = db.query(SynthesisRun).filter(SynthesisRun.id == run_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail=f"Synthesis run '{run_id}' not found.")
+    if user.role != UserRole.ADMIN.value and r.created_by != user.email:
+        raise HTTPException(status_code=403, detail="Only ADMIN or the run owner can delete this synthesis run.")
+    db.delete(r)
+    db.commit()
+    return {"message": f"Deleted synthesis run '{run_id}'.", "id": run_id}

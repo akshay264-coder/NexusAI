@@ -16,6 +16,7 @@ from backend.app.api.v1.evaluation import router as evaluation_router
 from backend.app.api.v1.jobs import router as jobs_router
 from backend.app.api.v1.llm import router as llm_router
 from backend.app.api.v1.data_sources import router as data_sources_router
+from backend.app.api.v1.reports import router as reports_router
 from backend.app.security.middleware import SecurityAndObservabilityMiddleware
 
 if settings.ENVIRONMENT.lower() == "production" and settings.SECRET_KEY.startswith(
@@ -72,6 +73,7 @@ app.include_router(evaluation_router, prefix=settings.API_V1_STR, tags=["Evaluat
 app.include_router(jobs_router, prefix=settings.API_V1_STR, tags=["Background Jobs"])
 app.include_router(llm_router, prefix=settings.API_V1_STR, tags=["LLM Runtime & Streaming"])
 app.include_router(data_sources_router, prefix=settings.API_V1_STR, tags=["Data Source Ingestion"])
+app.include_router(reports_router, prefix=settings.API_V1_STR, tags=["Report Exports"])
 
 
 @app.get("/")
