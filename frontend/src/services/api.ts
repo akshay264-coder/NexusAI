@@ -22,6 +22,14 @@ import {
   LLMConfigUpdatePayload,
   LLMStreamDone,
   LLMStreamMeta,
+  StreamCitation,
+  DataSourcePreview,
+  DataSourceIngestResult,
+  UploadedDataSource,
+  DataSourceRecord,
+  EvidenceContextResponse,
+  SynthesisFeedbackResponse,
+  EvaluationSummary,
   OperationalAnalysisReport,
   ScenarioBenchmarkItem,
   ScenarioComparisonResult,
@@ -362,6 +370,7 @@ export const api = {
     },
     handlers: {
       onMeta?: (meta: LLMStreamMeta) => void;
+      onCitations?: (citations: StreamCitation[]) => void;
       onToken: (token: string) => void;
       onDone?: (done: LLMStreamDone) => void;
       onError?: (message: string) => void;
@@ -431,6 +440,7 @@ export const api = {
           try {
             const parsed = JSON.parse(raw);
             if (parsed.meta) handlers.onMeta?.(parsed.meta as LLMStreamMeta);
+            else if (Array.isArray(parsed.citations)) handlers.onCitations?.(parsed.citations as StreamCitation[]);
             else if (typeof parsed.token === 'string') handlers.onToken(parsed.token);
             else if (parsed.error) handlers.onError?.(String(parsed.error));
             else if (parsed.done) handlers.onDone?.(parsed as LLMStreamDone);
@@ -443,4 +453,62 @@ export const api = {
       reader.releaseLock();
     }
   },
+
+  // Module 1: Real File Upload -> Live Ingestion
+  previewDataSource: (file: File): Promise<DataSourcePreview> => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<DataSourcePreview>('/data-sources/preview', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  ingestDataSource: (file: File, columnMapping?: Record<string, string>): Promise<DataSourceIngestResult> => {
+    const form = new FormData();
+    form.append('file', file);
+    if (columnMapping && Object.keys(columnMapping).length > 0) {
+      form.append('column_mapping', JSON.stringify(columnMapping));
+    }
+    return request<DataSourceIngestResult>('/data-sources/ingest', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  fetchDataSources: (): Promise<UploadedDataSource[]> =>
+    request<UploadedDataSource[]>('/data-sources'),
+
+  fetchDataSourceRecords: (
+    sourceId: string,
+    pageOrRow?: string
+  ): Promise<{ source: UploadedDataSource; total: number; records: DataSourceRecord[] }> =>
+    request(
+      `/data-sources/${encodeURIComponent(sourceId)}/records${
+        pageOrRow ? `?page_or_row=${encodeURIComponent(pageOrRow)}` : ''
+      }`
+    ),
+
+  deleteDataSource: (sourceId: string): Promise<{ message: string }> =>
+    request(`/data-sources/${encodeURIComponent(sourceId)}`, { method: 'DELETE' }),
+
+  // Module 2: Clickable Evidence Citations -> Feedback
+  fetchEvidenceContext: (evidenceId: string): Promise<EvidenceContextResponse> =>
+    request<EvidenceContextResponse>(`/evidence/${encodeURIComponent(evidenceId)}/context`),
+
+  submitSynthesisFeedback: (payload: {
+    run_id: string;
+    evidence_id?: string | null;
+    rating: 'up' | 'down';
+    reason_tag?: string | null;
+    comment?: string | null;
+  }): Promise<SynthesisFeedbackResponse> =>
+    request<SynthesisFeedbackResponse>('/evaluation/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  fetchEvaluationSummary: (): Promise<EvaluationSummary> =>
+    request<EvaluationSummary>('/evaluation/summary'),
 };

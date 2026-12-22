@@ -206,3 +206,101 @@ class RuntimeSetting(Base):
     value = Column(JSON, nullable=False)
     updated_by = Column(String(255), nullable=True)
     updated_at = Column(DateTime(timezone=True), default=get_utc_now, onupdate=get_utc_now)
+
+
+class UploadedDataSource(Base):
+    __tablename__ = "uploaded_data_sources"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    filename = Column(String(255), nullable=False)
+    file_type = Column(String(16), nullable=False)  # csv | json | pdf
+    sha256_hash = Column(String(64), index=True, nullable=False)
+    size_bytes = Column(Integer, nullable=False, default=0)
+    row_or_page_count = Column(Integer, nullable=False, default=0)
+    status = Column(String(32), nullable=False, default="ingested")  # preview | ingested | failed
+    entity_mapping = Column(JSON, nullable=True)
+    uploaded_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+    records = relationship(
+        "UploadedDataRecord",
+        back_populates="source",
+        cascade="all, delete-orphan",
+    )
+
+
+class UploadedDataRecord(Base):
+    __tablename__ = "uploaded_data_records"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    source_id = Column(
+        String(36),
+        ForeignKey("uploaded_data_sources.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    page_or_row = Column(String(255), index=True, nullable=False)
+    record_index = Column(Integer, nullable=False, default=0)
+    payload_json = Column(JSON, nullable=True)
+    text_chunk = Column(Text, nullable=True)
+    vector_chunk_id = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+    source = relationship("UploadedDataSource", back_populates="records")
+
+
+class SynthesisRun(Base):
+    __tablename__ = "synthesis_runs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    title = Column(String(255), nullable=False)
+    prompt = Column(Text, nullable=False)
+    output_text = Column(Text, nullable=False, default="")
+    citations_json = Column(JSON, nullable=True)
+    llm_mode = Column(String(32), nullable=False, default="demo")
+    provider = Column(String(64), nullable=False, default="demo-deterministic")
+    model = Column(String(128), nullable=False, default="deterministic-rule-engine-v1")
+    latency_ms = Column(Float, nullable=True)
+    token_count = Column(Integer, nullable=True)
+    status = Column(String(32), nullable=False, default="completed")  # completed | stopped | error
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+    feedback_items = relationship(
+        "SynthesisFeedback",
+        back_populates="run",
+        cascade="all, delete-orphan",
+    )
+
+
+class SynthesisFeedback(Base):
+    __tablename__ = "synthesis_feedback"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    run_id = Column(
+        String(36),
+        ForeignKey("synthesis_runs.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    evidence_id = Column(String(255), index=True, nullable=True)
+    rating = Column(String(16), nullable=False)  # up | down
+    reason_tag = Column(String(64), nullable=True)
+    comment = Column(Text, nullable=True)
+    created_by = Column(String(255), index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+    run = relationship("SynthesisRun", back_populates="feedback_items")
+
+
+class ScenarioSnapshot(Base):
+    __tablename__ = "scenario_snapshots"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    parameters_json = Column(JSON, nullable=False)
+    metrics_json = Column(JSON, nullable=False)
+    narrative_report = Column(Text, nullable=True)
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)

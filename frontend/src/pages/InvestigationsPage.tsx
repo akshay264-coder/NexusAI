@@ -1,7 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw, Sparkles, ShieldCheck, Square, Zap } from 'lucide-react';
+import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw, Sparkles, ShieldCheck, Square, Zap, ThumbsUp, ThumbsDown, X } from 'lucide-react';
 import { API_BASE, api } from '../services/api';
-import { Investigation, InvestigationResults, LLMConfigSnapshot, LLMStreamDone, LLMStreamMeta, SseAgentEvent } from '../types';
+import {
+  EvidenceContextResponse,
+  Investigation,
+  InvestigationResults,
+  LLMConfigSnapshot,
+  LLMStreamDone,
+  LLMStreamMeta,
+  SseAgentEvent,
+  StreamCitation,
+} from '../types';
+
+const FEEDBACK_REASONS = [
+  { id: 'accurate', label: 'Accurate' },
+  { id: 'helpful', label: 'Helpful' },
+  { id: 'missing_context', label: 'Missing context' },
+  { id: 'bad_citation', label: 'Bad citation' },
+  { id: 'hallucination', label: 'Hallucination' },
+];
 import {
   AlertBanner,
   Button,
@@ -76,7 +93,21 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
   const [synthMeta, setSynthMeta] = useState<LLMStreamMeta | null>(null);
   const [synthDone, setSynthDone] = useState<LLMStreamDone | null>(null);
   const [synthError, setSynthError] = useState<string | null>(null);
+  const [synthCitations, setSynthCitations] = useState<StreamCitation[]>([]);
+  const [synthRunId, setSynthRunId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Citation drawer state
+  const [activeCitation, setActiveCitation] = useState<StreamCitation | null>(null);
+  const [citationContext, setCitationContext] = useState<EvidenceContextResponse | null>(null);
+  const [citationLoading, setCitationLoading] = useState(false);
+
+  // Feedback state
+  const [feedbackRating, setFeedbackRating] = useState<'up' | 'down' | null>(null);
+  const [feedbackReason, setFeedbackReason] = useState<string>('');
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackSaved, setFeedbackSaved] = useState(false);
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
 
   const loadList = async () => {
     setLoadingList(true);
@@ -135,6 +166,12 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
     setSynthMeta(null);
     setSynthDone(null);
     setSynthError(null);
+    setSynthCitations([]);
+    setSynthRunId(null);
+    setFeedbackRating(null);
+    setFeedbackReason('');
+    setFeedbackComment('');
+    setFeedbackSaved(false);
     setSynthStatus('streaming');
 
     let receivedError = false;
@@ -149,7 +186,14 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
           },
         },
         {
-          onMeta: (meta) => setSynthMeta(meta),
+          onMeta: (meta) => {
+            setSynthMeta(meta);
+            if (meta.run_id) setSynthRunId(meta.run_id);
+            if (Array.isArray(meta.citations) && meta.citations.length > 0) {
+              setSynthCitations(meta.citations);
+            }
+          },
+          onCitations: (citations) => setSynthCitations(citations),
           onToken: (token) => setSynthOutput((prev) => prev + token),
           onError: (msg) => {
             receivedError = true;
@@ -158,6 +202,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
           },
           onDone: (done) => {
             setSynthDone(done);
+            if (done.run_id) setSynthRunId(done.run_id);
             if (!receivedError && !done.error && !controller.signal.aborted) {
               setSynthStatus('done');
             } else if (done.error) {
@@ -191,6 +236,75 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
       abortRef.current = null;
     }
     setSynthStatus('stopped');
+  };
+
+  const handleOpenCitation = async (cit: StreamCitation) => {
+    setActiveCitation(cit);
+    setCitationContext(null);
+    setCitationLoading(true);
+    try {
+      const ctx = await api.fetchEvidenceContext(cit.evidence_id);
+      setCitationContext(ctx);
+    } catch {
+      setCitationContext({
+        evidence_id: cit.evidence_id,
+        source_id: cit.source_id,
+        source_name: cit.source_name,
+        source_type: 'CITATION',
+        page_or_row: cit.page_or_row,
+        excerpt: cit.excerpt,
+        full_text: cit.excerpt,
+        surrounding_records: [{ page_or_row: cit.page_or_row, text: cit.excerpt, is_target: true }],
+      });
+    } finally {
+      setCitationLoading(false);
+    }
+  };
+
+  const handleSubmitFeedback = async (rating: 'up' | 'down', reasonOverride?: string) => {
+    if (!synthRunId) return;
+    setFeedbackRating(rating);
+    setFeedbackSubmitting(true);
+    try {
+      await api.submitSynthesisFeedback({
+        run_id: synthRunId,
+        rating,
+        reason_tag: reasonOverride ?? (feedbackReason || null),
+        comment: feedbackComment.trim() || null,
+      });
+      setFeedbackSaved(true);
+      pushToast('Feedback recorded for evaluation summary.', 'success');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Failed to save feedback.', 'error');
+    } finally {
+      setFeedbackSubmitting(false);
+    }
+  };
+
+  const renderTextWithCitations = (text: string) => {
+    if (!text) return null;
+    const parts = text.split(/(\[\d+\])/g);
+    return parts.map((part, i) => {
+      const m = /^\[(\d+)\]$/.exec(part);
+      if (m) {
+        const idx = Number(m[1]);
+        const cit = synthCitations.find((c) => c.index === idx);
+        if (cit) {
+          return (
+            <button
+              key={`cit-${idx}-${i}`}
+              type="button"
+              onClick={() => handleOpenCitation(cit)}
+              title={`${cit.source_name} (${cit.page_or_row})`}
+              className="inline-flex items-center px-1 py-0 mx-0.5 rounded bg-nexus-surface hover:bg-nexus-hover border border-nexus-borderStrong text-[10px] font-mono text-nexus-text align-baseline transition-colors duration-150"
+            >
+              [{idx}]
+            </button>
+          );
+        }
+      }
+      return <React.Fragment key={`txt-${i}`}>{part}</React.Fragment>;
+    });
   };
 
   const connectStream = (id: string) => {
@@ -418,7 +532,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
                 aria-label="Live AI risk synthesis output"
                 className="bg-nexus-elevated/60 p-4 text-[13px] text-nexus-text whitespace-pre-wrap leading-relaxed min-h-[84px] max-h-80 overflow-y-auto"
               >
-                {synthOutput}
+                {renderTextWithCitations(synthOutput)}
                 {synthStatus === 'streaming' && (
                   <span
                     aria-hidden="true"
@@ -426,6 +540,21 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
                   />
                 )}
               </div>
+              {synthCitations.length > 0 && (
+                <div className="px-4 py-2 bg-nexus-surface border-t border-nexus-border flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-nexus-muted mr-1">Sources:</span>
+                  {synthCitations.map((cit) => (
+                    <button
+                      key={cit.evidence_id}
+                      type="button"
+                      onClick={() => handleOpenCitation(cit)}
+                      className="px-1.5 py-0.5 rounded bg-nexus-elevated hover:bg-nexus-hover border border-nexus-border text-[10px] font-mono text-nexus-text transition-colors duration-150"
+                    >
+                      [{cit.index}] {cit.source_name} ({cit.page_or_row})
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="px-4 py-2 bg-nexus-surface border-t border-nexus-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-nexus-muted">
                 <span className="inline-flex items-center gap-1.5">
                   {synthStatus === 'streaming' && 'Streaming tokens...'}
@@ -437,13 +566,85 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
                   )}
                   {synthStatus === 'error' && 'Stream terminated with an error.'}
                 </span>
-                {synthDone && !synthDone.error && (
-                  <span className="font-mono tabular-nums">
-                    {typeof synthDone.latency_ms === 'number' ? `${Math.round(synthDone.latency_ms)} ms` : ''}
-                    {typeof synthDone.tokens_used === 'number' ? ` · ${synthDone.tokens_used} tokens` : ''}
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  {synthDone && !synthDone.error && (
+                    <span className="font-mono tabular-nums">
+                      {typeof synthDone.latency_ms === 'number' ? `${Math.round(synthDone.latency_ms)} ms` : ''}
+                      {typeof synthDone.tokens_used === 'number' ? ` · ${synthDone.tokens_used} tokens` : ''}
+                    </span>
+                  )}
+                  {synthRunId && (synthStatus === 'done' || synthStatus === 'stopped') && (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={feedbackSubmitting}
+                        onClick={() => handleSubmitFeedback('up')}
+                        aria-label="Rate synthesis helpful"
+                        className={`p-1 rounded border transition-colors duration-150 ${
+                          feedbackRating === 'up'
+                            ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive-border)] text-[var(--status-positive)]'
+                            : 'border-nexus-border hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text'
+                        }`}
+                      >
+                        <ThumbsUp className="h-3 w-3" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={feedbackSubmitting}
+                        onClick={() => handleSubmitFeedback('down')}
+                        aria-label="Rate synthesis needs improvement"
+                        className={`p-1 rounded border transition-colors duration-150 ${
+                          feedbackRating === 'down'
+                            ? 'bg-[var(--status-critical-bg)] border-[var(--status-critical-border)] text-[var(--status-critical)]'
+                            : 'border-nexus-border hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text'
+                        }`}
+                      >
+                        <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
+              {synthRunId && feedbackRating && (
+                <div className="px-4 py-2.5 bg-nexus-elevated/40 border-t border-nexus-border flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="text-nexus-muted">
+                    {feedbackSaved ? 'Feedback saved — optional detail:' : 'Optional reason:'}
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {FEEDBACK_REASONS.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          setFeedbackReason(r.id);
+                          handleSubmitFeedback(feedbackRating, r.id);
+                        }}
+                        className={`px-2 py-0.5 rounded border transition-colors duration-150 ${
+                          feedbackReason === r.id
+                            ? 'bg-nexus-surface border-nexus-borderStrong text-nexus-text font-medium'
+                            : 'border-nexus-border text-nexus-muted hover:text-nexus-text'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                  <Input
+                    value={feedbackComment}
+                    onChange={(e) => setFeedbackComment(e.target.value)}
+                    placeholder="Short note (optional)..."
+                    className="py-1 text-xs max-w-xs"
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={feedbackSubmitting}
+                    onClick={() => handleSubmitFeedback(feedbackRating)}
+                  >
+                    Save
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -639,6 +840,69 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
           )}
         </div>
       </div>
+
+      {/* Evidence Citation Drawer */}
+      {activeCitation && (
+        <div
+          role="dialog"
+          aria-label={`Evidence citation ${activeCitation.index}`}
+          className="fixed inset-0 z-50 flex justify-end bg-black/40"
+          onClick={() => setActiveCitation(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-nexus-surface border-l border-nexus-border h-full flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-nexus-border flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-nexus-text truncate">
+                  Citation [{activeCitation.index}] — {activeCitation.source_name}
+                </div>
+                <div className="text-[11px] font-mono text-nexus-muted">
+                  {activeCitation.page_or_row} &middot; Relevance {Math.round(activeCitation.relevance * 100)}%
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveCitation(null)}
+                aria-label="Close citation drawer"
+                className="p-1 rounded hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+              {citationLoading ? (
+                <LoadingState message="Loading surrounding source context..." />
+              ) : (
+                <>
+                  <div className="text-[11px] text-nexus-muted font-mono">
+                    Source Type: {citationContext?.source_type || 'CORPUS'} &middot; ID: {activeCitation.evidence_id}
+                  </div>
+                  <div className="space-y-2">
+                    {(citationContext?.surrounding_records || []).map((row, idx) => (
+                      <div
+                        key={`${row.page_or_row}-${idx}`}
+                        className={`p-3 rounded-md border leading-relaxed ${
+                          row.is_target
+                            ? 'bg-nexus-elevated border-nexus-borderStrong text-nexus-text'
+                            : 'bg-nexus-surface border-nexus-border text-nexus-muted'
+                        }`}
+                      >
+                        <div className="font-mono text-[10px] mb-1 flex items-center justify-between">
+                          <span>{row.page_or_row}</span>
+                          {row.is_target && <span className="text-nexus-text font-medium">Cited Passage</span>}
+                        </div>
+                        <p className="whitespace-pre-wrap">{row.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

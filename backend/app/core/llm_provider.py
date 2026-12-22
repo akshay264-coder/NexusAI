@@ -200,7 +200,28 @@ class LLMProvider:
 
     def _build_demo_narrative(self, prompt: str, context_data: Optional[Dict[str, Any]] = None) -> str:
         ctx = context_data or {}
+        citations = ctx.get("citations") or []
         if ctx.get("enterprise_summary"):
+            cite_block = ""
+            if citations:
+                c1 = "[1]" if len(citations) >= 1 else ""
+                c2 = "[2]" if len(citations) >= 2 else c1
+                c3 = "[3]" if len(citations) >= 3 else c1
+                cite_lines = "\n".join(
+                    f"[{c['index']}] {c['source_name']} ({c['page_or_row']}) — {c['excerpt'][:110]}"
+                    for c in citations[:4]
+                )
+                cite_block = f"\n\nSupporting Evidence Markers:\n{cite_lines}"
+                return (
+                    f"[DEMO MODE: Deterministic Grounded Synthesis]\n\n"
+                    f"Query: {prompt.strip()}\n\n"
+                    f"{ctx['enterprise_summary']} {c1}\n\n"
+                    f"Recommended Immediate Actions:\n"
+                    f"1. Dual-source single-source Tier-1 components (highest concentration: Pacific Silicon Foundry, SUP-001) {c1}.\n"
+                    f"2. Expand safety stock buffers beyond 30 days on critical lead-time bottlenecks to prevent revenue exposure {c2}.\n"
+                    f"3. Maintain standby revolving liquidity protection to preserve covenant headroom under 45-day disruption stress {c3}."
+                    f"{cite_block}"
+                )
             return (
                 f"[DEMO MODE: Deterministic Grounded Synthesis]\n\n"
                 f"Query: {prompt.strip()}\n\n"
@@ -394,22 +415,30 @@ class LLMProvider:
             else (self._effective_ollama_model() if eff_mode == "ollama" else self._effective_cloud_model(self.provider))
         )
 
+        citations = (context_data or {}).get("citations") or []
+        run_id = (context_data or {}).get("run_id")
+
         if eff_mode == "demo":
-            yield {
-                "meta": {
-                    "mode": "demo",
-                    "provider": "demo-deterministic",
-                    "model": eff_model,
-                    "is_demo_mode": True,
-                    "fallback_used": False,
-                }
+            meta_payload: Dict[str, Any] = {
+                "mode": "demo",
+                "provider": "demo-deterministic",
+                "model": eff_model,
+                "is_demo_mode": True,
+                "fallback_used": False,
             }
+            if run_id:
+                meta_payload["run_id"] = run_id
+            if citations:
+                meta_payload["citations"] = citations
+            yield {"meta": meta_payload}
+            if citations:
+                yield {"citations": citations}
             text = self._build_demo_narrative(prompt, context_data)
             async for chunk in self._stream_simulated_words(text, cancel_check, demo_delay_seconds):
                 yield {"token": chunk}
             if cancel_check and await cancel_check():
                 return
-            yield {
+            done_payload: Dict[str, Any] = {
                 "done": True,
                 "provider": "demo-deterministic",
                 "model": eff_model,
@@ -417,19 +446,27 @@ class LLMProvider:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
                 "tokens_used": None,
             }
+            if run_id:
+                done_payload["run_id"] = run_id
+            yield done_payload
             return
 
         emitted_any = False
         try:
-            yield {
-                "meta": {
-                    "mode": eff_mode,
-                    "provider": self.provider,
-                    "model": eff_model,
-                    "is_demo_mode": False,
-                    "fallback_used": False,
-                }
+            meta_payload = {
+                "mode": eff_mode,
+                "provider": self.provider,
+                "model": eff_model,
+                "is_demo_mode": False,
+                "fallback_used": False,
             }
+            if run_id:
+                meta_payload["run_id"] = run_id
+            if citations:
+                meta_payload["citations"] = citations
+            yield {"meta": meta_payload}
+            if citations:
+                yield {"citations": citations}
             if self.provider == "ollama":
                 stream_iter = self._stream_ollama(prompt, system_instruction, eff_model, cancel_check)
             elif self.provider == "openai":
@@ -466,7 +503,7 @@ class LLMProvider:
             if cancel_check and await cancel_check():
                 return
 
-            yield {
+            done_live: Dict[str, Any] = {
                 "done": True,
                 "provider": self.provider,
                 "model": eff_model,
@@ -474,25 +511,33 @@ class LLMProvider:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
                 "tokens_used": token_count or None,
             }
+            if run_id:
+                done_live["run_id"] = run_id
+            yield done_live
         except Exception as exc:
             err_msg = str(exc) or type(exc).__name__
             if self.allow_fallback and not emitted_any:
-                yield {
-                    "meta": {
-                        "mode": "demo",
-                        "provider": "demo-deterministic",
-                        "model": "deterministic-rule-engine-v1",
-                        "is_demo_mode": True,
-                        "fallback_used": True,
-                        "fallback_reason": f"{self.provider} unavailable: {err_msg}",
-                    }
+                fb_meta: Dict[str, Any] = {
+                    "mode": "demo",
+                    "provider": "demo-deterministic",
+                    "model": "deterministic-rule-engine-v1",
+                    "is_demo_mode": True,
+                    "fallback_used": True,
+                    "fallback_reason": f"{self.provider} unavailable: {err_msg}",
                 }
+                if run_id:
+                    fb_meta["run_id"] = run_id
+                if citations:
+                    fb_meta["citations"] = citations
+                yield {"meta": fb_meta}
+                if citations:
+                    yield {"citations": citations}
                 text = self._build_demo_narrative(prompt, context_data)
                 async for chunk in self._stream_simulated_words(text, cancel_check, demo_delay_seconds):
                     yield {"token": chunk}
                 if cancel_check and await cancel_check():
                     return
-                yield {
+                fb_done: Dict[str, Any] = {
                     "done": True,
                     "provider": "demo-deterministic",
                     "model": "deterministic-rule-engine-v1",
@@ -501,6 +546,9 @@ class LLMProvider:
                     "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
                     "tokens_used": None,
                 }
+                if run_id:
+                    fb_done["run_id"] = run_id
+                yield fb_done
                 return
 
             yield {
@@ -509,7 +557,10 @@ class LLMProvider:
                 "model": eff_model,
                 "code": "PROVIDER_ERROR",
             }
-            yield {"done": True, "error": True, "provider": self.provider, "model": eff_model}
+            err_done: Dict[str, Any] = {"done": True, "error": True, "provider": self.provider, "model": eff_model}
+            if run_id:
+                err_done["run_id"] = run_id
+            yield err_done
 
     async def _stream_simulated_words(
         self,

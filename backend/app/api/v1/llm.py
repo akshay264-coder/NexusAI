@@ -1,5 +1,6 @@
 import json
-from typing import Any, Dict, Optional
+import uuid
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -13,7 +14,7 @@ from backend.app.api.v1.analytics import (
     _load_default_inventory,
     _load_default_suppliers,
 )
-from backend.app.core.database import get_db
+from backend.app.core.database import SessionLocal, get_db
 from backend.app.core.llm_provider import LLMProvider
 from backend.app.core.llm_runtime import (
     build_llm_status_snapshot,
@@ -21,7 +22,9 @@ from backend.app.core.llm_runtime import (
     resolve_effective_provider_and_model,
     update_runtime_llm_config,
 )
-from backend.app.models.investigation import User
+from backend.app.models.investigation import SynthesisRun, UploadedDataRecord, User
+from backend.app.rag.retriever import default_retriever
+from backend.app.schemas.rag import RetrievalQuery
 from backend.app.security.auth import UserRole, require_roles
 
 router = APIRouter(prefix="/llm", tags=["LLM Runtime & Streaming"])
@@ -121,13 +124,84 @@ def put_llm_config(
     return _apply_config_update(payload, db, user)
 
 
+def _retrieve_citations_for_prompt(prompt: str, db: Session, top_k: int = 5) -> List[Dict[str, Any]]:
+    """Retrieve grounded evidence citations across seed corpus and newly uploaded sources."""
+    citations: List[Dict[str, Any]] = []
+    seen_ids = set()
+
+    try:
+        hits = default_retriever.search(RetrievalQuery(query=prompt, top_k=top_k, min_score=0.0, use_hybrid=True))
+    except Exception:
+        hits = []
+
+    chunk_meta_by_id = {f"EVID-{c.chunk_id}": c.metadata or {} for c in default_retriever.chunks}
+
+    for hit in hits:
+        if hit.evidence_id in seen_ids:
+            continue
+        seen_ids.add(hit.evidence_id)
+        cmeta = chunk_meta_by_id.get(hit.evidence_id, {})
+        source_id = cmeta.get("source_id") if cmeta.get("uploaded") else None
+        citations.append(
+            {
+                "index": len(citations) + 1,
+                "evidence_id": hit.evidence_id,
+                "source_name": hit.doc_name,
+                "source_id": source_id,
+                "page_or_row": hit.page_or_row,
+                "excerpt": hit.text[:280],
+                "relevance": round(float(hit.score), 4),
+            }
+        )
+
+    # Supplement from SQL uploaded records if retriever hasn't indexed them (e.g. cold restart)
+    if len(citations) < top_k:
+        try:
+            q_rows = (
+                db.query(UploadedDataRecord)
+                .order_by(UploadedDataRecord.created_at.desc())
+                .limit(20)
+                .all()
+            )
+            prompt_tokens = {w for w in prompt.lower().split() if len(w) > 3}
+            for rec in q_rows:
+                evid = f"EVID-{rec.vector_chunk_id or rec.id}"
+                if evid in seen_ids:
+                    continue
+                txt = (rec.text_chunk or "").strip()
+                if not txt:
+                    continue
+                lower_txt = txt.lower()
+                overlap = sum(1 for tok in prompt_tokens if tok in lower_txt)
+                if overlap > 0 or not citations:
+                    seen_ids.add(evid)
+                    citations.append(
+                        {
+                            "index": len(citations) + 1,
+                            "evidence_id": evid,
+                            "source_name": rec.source.filename if rec.source else "uploaded_source",
+                            "source_id": rec.source_id,
+                            "page_or_row": rec.page_or_row,
+                            "excerpt": txt[:280],
+                            "relevance": round(min(1.0, 0.35 + overlap * 0.15), 4),
+                        }
+                    )
+                    if len(citations) >= top_k:
+                        break
+        except Exception:
+            pass
+
+    return citations
+
+
 @router.post("/stream")
 async def stream_llm_response(
     request: Request,
     payload: LLMStreamRequest,
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
 ):
-    """Stream token-by-token LLM output via Server-Sent Events (supports Demo, Ollama, and Cloud providers)."""
+    """Stream token-by-token LLM output via Server-Sent Events with inline citations and run persistence."""
     state = get_runtime_llm_config()
     eff_mode, eff_provider, eff_model = resolve_effective_provider_and_model(
         mode=payload.mode,
@@ -144,13 +218,57 @@ async def stream_llm_response(
 
     context_data = dict(payload.context or {})
     prompt_to_send = payload.prompt
+    citations: List[Dict[str, Any]] = []
+
     if payload.include_enterprise_context:
         summary_block = _build_enterprise_context_summary()
+        citations = _retrieve_citations_for_prompt(payload.prompt, db, top_k=5)
         context_data.setdefault("enterprise_summary", summary_block)
+        context_data["citations"] = citations
+
         if eff_mode != "demo":
-            prompt_to_send = f"{summary_block}\n\nUser Question: {payload.prompt}"
+            ev_lines = "\n".join(
+                f"[{c['index']}] {c['source_name']} ({c['page_or_row']}): {c['excerpt']}"
+                for c in citations
+            )
+            citation_instruction = (
+                "\n\nCite supporting evidence inline using markers like [1], [2] matching the numbered sources below. "
+                "Do not invent citation numbers."
+                if ev_lines
+                else ""
+            )
+            prompt_to_send = f"{summary_block}\n\nEvidence Sources:\n{ev_lines}{citation_instruction}\n\nUser Question: {payload.prompt}"
+
+    # Create persisted synthesis_run record up-front so run_id is available in meta/done/abort
+    run_id = str(uuid.uuid4())
+    context_data["run_id"] = run_id
+    try:
+        db.add(
+            SynthesisRun(
+                id=run_id,
+                title=payload.prompt.strip()[:120] or "Synthesis Run",
+                prompt=payload.prompt,
+                output_text="",
+                citations_json=citations,
+                llm_mode=eff_mode,
+                provider="demo-deterministic" if eff_mode == "demo" else eff_provider,
+                model=eff_model,
+                status="stopped",
+                created_by=user.email,
+            )
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
 
     async def event_stream():
+        accumulated_parts: List[str] = []
+        final_status = "stopped"
+        final_provider = "demo-deterministic" if eff_mode == "demo" else eff_provider
+        final_model = eff_model
+        final_mode = eff_mode
+        final_latency: Optional[float] = None
+        final_tokens: Optional[int] = None
         try:
             async for event in provider.stream_generate(
                 prompt=prompt_to_send,
@@ -158,12 +276,48 @@ async def stream_llm_response(
                 context_data=context_data,
                 cancel_check=request.is_disconnected,
             ):
+                if "meta" in event and isinstance(event["meta"], dict):
+                    final_mode = event["meta"].get("mode", final_mode)
+                    final_provider = event["meta"].get("provider", final_provider)
+                    final_model = event["meta"].get("model", final_model)
+                if isinstance(event.get("token"), str):
+                    accumulated_parts.append(event["token"])
+                if event.get("error"):
+                    final_status = "error"
+                if event.get("done"):
+                    if event.get("error"):
+                        final_status = "error"
+                    else:
+                        final_status = "completed"
+                        final_latency = event.get("latency_ms")
+                        final_tokens = event.get("tokens_used")
+                    event.setdefault("run_id", run_id)
+                    event.setdefault("status", final_status)
+
                 if await request.is_disconnected():
+                    if final_status != "completed":
+                        final_status = "stopped"
                     break
                 yield f"data: {json.dumps(event)}\n\n"
         except Exception as exc:
+            final_status = "error"
             yield f"data: {json.dumps({'error': str(exc), 'code': 'STREAM_ERROR'})}\n\n"
-            yield f"data: {json.dumps({'done': True, 'error': True})}\n\n"
+            yield f"data: {json.dumps({'done': True, 'error': True, 'run_id': run_id, 'status': 'error'})}\n\n"
+        finally:
+            try:
+                with SessionLocal() as save_db:
+                    row = save_db.query(SynthesisRun).filter(SynthesisRun.id == run_id).first()
+                    if row is not None:
+                        row.output_text = "".join(accumulated_parts)
+                        row.llm_mode = final_mode
+                        row.provider = final_provider
+                        row.model = final_model
+                        row.latency_ms = final_latency
+                        row.token_count = final_tokens
+                        row.status = final_status
+                        save_db.commit()
+            except Exception:
+                pass
 
     return StreamingResponse(
         event_stream(),

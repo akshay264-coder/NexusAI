@@ -58,7 +58,11 @@ const COLUMN_ORDER: Record<string, number> = {
   Risk: 5,
 };
 
-export const KnowledgeGraphPage: React.FC = () => {
+interface KnowledgeGraphPageProps {
+  refreshVersion?: number;
+}
+
+export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshVersion = 0 }) => {
   const { theme, chartTheme } = useTheme();
   const { pushToast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -89,7 +93,7 @@ export const KnowledgeGraphPage: React.FC = () => {
 
   useEffect(() => {
     loadTopology();
-  }, []);
+  }, [refreshVersion]);
 
   const handleRebuild = async () => {
     setRebuilding(true);
@@ -368,9 +372,15 @@ export const KnowledgeGraphPage: React.FC = () => {
                 Dashed amber: Assumed / Inferred (requires validation)
               </span>
             </div>
-            <span className="font-mono text-nexus-muted tabular-nums">
-              Showing {flowNodes.length}/{topology.statistics.total_nodes} nodes &middot; {flowEdges.length}/
-              {topology.statistics.total_edges} edges
+            <span className="flex flex-wrap items-center gap-2 font-mono text-nexus-muted tabular-nums">
+              <span className="px-1.5 py-0.5 rounded bg-nexus-elevated border border-nexus-border text-[10px]">
+                Seed: {topology.nodes.filter((n) => !n.attributes?.uploaded).length} &middot; Live Uploaded:{' '}
+                {topology.nodes.filter((n) => Boolean(n.attributes?.uploaded)).length}
+              </span>
+              <span>
+                Showing {flowNodes.length}/{topology.statistics.total_nodes} nodes &middot; {flowEdges.length}/
+                {topology.statistics.total_edges} edges
+              </span>
             </span>
           </div>
         </div>

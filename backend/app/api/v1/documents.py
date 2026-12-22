@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
-from backend.app.models.investigation import DocumentRecord, EvidenceItem, User
+from backend.app.models.investigation import DocumentRecord, EvidenceItem, UploadedDataRecord, User
 from backend.app.rag.ingestion import DocumentIngestionPipeline
 from backend.app.rag.retriever import default_retriever
 from backend.app.schemas.rag import (
@@ -185,6 +185,110 @@ def search_evidence(
 ):
     """Execute hybrid semantic and keyword retrieval against the knowledge corpus."""
     return default_retriever.search(query)
+
+
+@router.get("/evidence/{evidence_id}/context")
+def get_evidence_context(
+    evidence_id: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+):
+    """Return full citation snippet, surrounding rows/pages, source metadata, and highlight target."""
+    raw_chunk_id = evidence_id[5:] if evidence_id.startswith("EVID-") else evidence_id
+
+    # 1. Check uploaded SQL records first for richest surrounding rows/pages
+    rec = (
+        db.query(UploadedDataRecord)
+        .filter(
+            (UploadedDataRecord.vector_chunk_id == raw_chunk_id)
+            | (UploadedDataRecord.id == raw_chunk_id)
+        )
+        .first()
+    )
+    if rec:
+        neighbors = (
+            db.query(UploadedDataRecord)
+            .filter(
+                UploadedDataRecord.source_id == rec.source_id,
+                UploadedDataRecord.record_index >= max(0, rec.record_index - 2),
+                UploadedDataRecord.record_index <= rec.record_index + 2,
+            )
+            .order_by(UploadedDataRecord.record_index.asc())
+            .all()
+        )
+        src = rec.source
+        return {
+            "evidence_id": evidence_id,
+            "source_id": rec.source_id,
+            "source_name": src.filename if src else "uploaded_source",
+            "source_type": f"UPLOADED_{(src.file_type if src else 'csv').upper()}",
+            "page_or_row": rec.page_or_row,
+            "excerpt": (rec.text_chunk or "")[:280],
+            "full_text": rec.text_chunk or "",
+            "entity_associated": None,
+            "score": None,
+            "surrounding_records": [
+                {
+                    "page_or_row": n.page_or_row,
+                    "text": n.text_chunk or "",
+                    "is_target": n.id == rec.id,
+                    "payload": n.payload_json,
+                }
+                for n in neighbors
+            ],
+        }
+
+    # 2. Check in-memory hybrid retriever chunks (seed corpus + uploaded chunks)
+    for idx, chunk in enumerate(default_retriever.chunks):
+        if chunk.chunk_id == raw_chunk_id or f"EVID-{chunk.chunk_id}" == evidence_id:
+            doc_chunks = default_retriever._doc_index.get(chunk.doc_id, [chunk])
+            pos = next((i for i, c in enumerate(doc_chunks) if c.chunk_id == chunk.chunk_id), 0)
+            window = doc_chunks[max(0, pos - 2) : pos + 3]
+            return {
+                "evidence_id": f"EVID-{chunk.chunk_id}",
+                "source_id": (chunk.metadata or {}).get("source_id") if (chunk.metadata or {}).get("uploaded") else None,
+                "source_name": chunk.filename,
+                "source_type": chunk.source_type,
+                "page_or_row": chunk.page_or_row,
+                "excerpt": chunk.text[:280],
+                "full_text": chunk.text,
+                "entity_associated": chunk.entity_associated,
+                "score": None,
+                "surrounding_records": [
+                    {
+                        "page_or_row": c.page_or_row,
+                        "text": c.text,
+                        "is_target": c.chunk_id == chunk.chunk_id,
+                        "payload": None,
+                    }
+                    for c in window
+                ],
+            }
+
+    # 3. Fallback to persisted investigation EvidenceItem
+    ev = db.query(EvidenceItem).filter(EvidenceItem.id == evidence_id).first()
+    if ev:
+        return {
+            "evidence_id": ev.id,
+            "source_id": None,
+            "source_name": ev.source_name,
+            "source_type": ev.source_type,
+            "page_or_row": ev.page_or_row or "",
+            "excerpt": ev.extracted_text[:280],
+            "full_text": ev.extracted_text,
+            "entity_associated": ev.entity_associated,
+            "score": ev.confidence_score,
+            "surrounding_records": [
+                {
+                    "page_or_row": ev.page_or_row or "",
+                    "text": ev.extracted_text,
+                    "is_target": True,
+                    "payload": None,
+                }
+            ],
+        }
+
+    raise HTTPException(status_code=404, detail=f"Evidence '{evidence_id}' not found.")
 
 
 @router.get("/evidence/{investigation_id}")

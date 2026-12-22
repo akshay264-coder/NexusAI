@@ -16,6 +16,7 @@ import {
   BenchmarkCase,
   BenchmarkDatasetMeta,
   CaseScoreBreakdown,
+  EvaluationSummary,
   ExperimentRecord,
   ScenarioBenchmarkItem,
 } from '../types';
@@ -53,6 +54,7 @@ export const EvaluationPage: React.FC = () => {
   const [selectedCase, setSelectedCase] = useState<CaseScoreBreakdown | null>(null);
   const [scenarios, setScenarios] = useState<ScenarioBenchmarkItem[]>([]);
   const [ablations, setAblations] = useState<AblationComparisonItem[]>([]);
+  const [summary, setSummary] = useState<EvaluationSummary | null>(null);
 
   const [selectedConfigs, setSelectedConfigs] = useState<string[]>(ALL_CONFIGS.map((c) => c.id));
   const [selectedDomain, setSelectedDomain] = useState<string>('ALL');
@@ -66,14 +68,16 @@ export const EvaluationPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [ds, cs, exps] = await Promise.all([
+      const [ds, cs, exps, sum] = await Promise.all([
         api.fetchBenchmarkDatasets(),
         api.fetchBenchmarkCases(),
         api.fetchExperiments(),
+        typeof api.fetchEvaluationSummary === 'function' ? api.fetchEvaluationSummary().catch(() => null) : Promise.resolve(null),
       ]);
       setDatasets(ds);
       setCases(cs);
       setExperiments(exps);
+      setSummary(sum);
       if (exps.length > 0) {
         const detail = await api.fetchExperimentDetails(exps[0].experiment_id);
         setActiveExp(detail);
@@ -239,6 +243,105 @@ export const EvaluationPage: React.FC = () => {
           badge={activeExp?.status}
         />
       </div>
+
+      {/* Live Synthesis Quality & Feedback Summary */}
+      {summary && (
+        <Card
+          title="Live Synthesis Quality & Feedback"
+          subtitle="Aggregated directly from persisted synthesis_runs and synthesis_feedback"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 rounded-md bg-nexus-elevated/60 border border-nexus-border">
+                <div className="text-[11px] text-nexus-muted">Synthesis Runs</div>
+                <div className="text-lg font-semibold tabular-nums text-nexus-text mt-0.5">{summary.total_runs}</div>
+              </div>
+              <div className="p-3 rounded-md bg-nexus-elevated/60 border border-nexus-border">
+                <div className="text-[11px] text-nexus-muted">Feedback Ratings</div>
+                <div className="text-lg font-semibold tabular-nums text-nexus-text mt-0.5">{summary.feedback_count}</div>
+              </div>
+              <div className="p-3 rounded-md bg-nexus-elevated/60 border border-nexus-border">
+                <div className="text-[11px] text-nexus-muted">Approval Rate</div>
+                <div className="text-lg font-semibold tabular-nums text-nexus-text mt-0.5">
+                  {summary.approval_rate_pct !== null && summary.approval_rate_pct !== undefined
+                    ? `${summary.approval_rate_pct.toFixed(1)}%`
+                    : '—'}
+                </div>
+              </div>
+              <div className="p-3 rounded-md bg-nexus-elevated/60 border border-nexus-border">
+                <div className="text-[11px] text-nexus-muted">Up / Down</div>
+                <div className="text-lg font-semibold tabular-nums text-nexus-text mt-0.5">
+                  {summary.up_count} / {summary.down_count}
+                </div>
+              </div>
+            </div>
+
+            {Object.keys(summary.reason_tag_counts).length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-nexus-muted mr-1">Reason Tags:</span>
+                {Object.entries(summary.reason_tag_counts).map(([tag, count]) => (
+                  <span
+                    key={tag}
+                    className="px-2 py-0.5 rounded bg-nexus-elevated border border-nexus-border font-mono text-[10px] text-nexus-text tabular-nums"
+                  >
+                    {tag}: {count}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {summary.model_breakdown.length > 0 && (
+              <ResponsiveTable caption="Synthesis quality breakdown by mode and model">
+                <thead className="bg-nexus-elevated text-nexus-muted border-b border-nexus-border">
+                  <tr>
+                    <th className="py-2 px-3 font-medium">Mode</th>
+                    <th className="py-2 px-3 font-medium">Provider / Model</th>
+                    <th className="py-2 px-3 font-medium">Runs</th>
+                    <th className="py-2 px-3 font-medium">Up</th>
+                    <th className="py-2 px-3 font-medium">Down</th>
+                    <th className="py-2 px-3 font-medium">Approval</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-nexus-border">
+                  {summary.model_breakdown.map((row) => (
+                    <tr key={`${row.llm_mode}-${row.provider}-${row.model}`}>
+                      <td className="py-2 px-3 font-mono text-nexus-muted">{row.llm_mode}</td>
+                      <td className="py-2 px-3 font-mono text-nexus-text">{row.provider} / {row.model}</td>
+                      <td className="py-2 px-3 font-mono tabular-nums">{row.run_count}</td>
+                      <td className="py-2 px-3 font-mono tabular-nums text-[var(--status-positive)]">{row.up_count}</td>
+                      <td className="py-2 px-3 font-mono tabular-nums text-[var(--status-critical)]">{row.down_count}</td>
+                      <td className="py-2 px-3 font-mono tabular-nums">
+                        {row.approval_rate_pct !== null && row.approval_rate_pct !== undefined
+                          ? `${row.approval_rate_pct.toFixed(1)}%`
+                          : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </ResponsiveTable>
+            )}
+
+            {summary.latest_feedback.length > 0 && (
+              <div className="divide-y divide-nexus-border border-t border-nexus-border">
+                {summary.latest_feedback.slice(0, 6).map((fb) => (
+                  <div key={fb.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-medium text-nexus-text">{fb.run_title}</span>
+                      {fb.reason_tag && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-nexus-elevated border border-nexus-border font-mono text-[10px] text-nexus-muted">
+                          {fb.reason_tag}
+                        </span>
+                      )}
+                      {fb.comment && <p className="text-[11px] text-nexus-muted mt-0.5">{fb.comment}</p>}
+                    </div>
+                    <StatusBadge status={fb.rating === 'up' ? 'PASSED' : 'FAILED'} hideIcon />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
 
       {/* Benchmark Launcher */}
       <Card

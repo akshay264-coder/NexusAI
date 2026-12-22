@@ -35,6 +35,7 @@ export const App: React.FC = () => {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [authRequired, setAuthRequired] = useState(false);
   const [sessionVersion, setSessionVersion] = useState(0);
+  const [graphRefreshVersion, setGraphRefreshVersion] = useState(0);
 
   useEffect(() => {
     api
@@ -197,10 +198,12 @@ export const App: React.FC = () => {
                   {activeTab === 'financial' && <FinancialPage />}
                   {activeTab === 'suppliers' && <SuppliersPage />}
                   {activeTab === 'operations' && <OperationsPage />}
-                  {activeTab === 'graph' && <KnowledgeGraphPage />}
+                  {activeTab === 'graph' && <KnowledgeGraphPage refreshVersion={graphRefreshVersion} />}
                   {activeTab === 'scenarios' && <ScenarioLabPage />}
                   {activeTab === 'reports' && <ReportsPage />}
-                  {activeTab === 'data-sources' && <DataSourcesPage />}
+                  {activeTab === 'data-sources' && (
+                    <DataSourcesPage onDataSourcesChanged={() => setGraphRefreshVersion((v) => v + 1)} />
+                  )}
                   {activeTab === 'evaluation' && <EvaluationPage />}
                   {activeTab === 'settings' && (
                     <SettingsPage

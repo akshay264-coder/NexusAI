@@ -50,6 +50,14 @@ vi.mock('../services/api', async () => {
       fetchLLMConfig: vi.fn(),
       updateLLMConfig: vi.fn(),
       streamLLM: vi.fn(),
+      previewDataSource: vi.fn(),
+      ingestDataSource: vi.fn(),
+      fetchDataSources: vi.fn(),
+      fetchDataSourceRecords: vi.fn(),
+      deleteDataSource: vi.fn(),
+      fetchEvidenceContext: vi.fn(),
+      submitSynthesisFeedback: vi.fn(),
+      fetchEvaluationSummary: vi.fn(),
     },
   };
 });
@@ -257,6 +265,17 @@ beforeEach(() => {
     { case_id: 'FIN-01', domain: 'FINANCIAL', difficulty: 'MEDIUM', question: 'Assess liquidity deterioration', expected_numbers: { current_ratio: 0.8 }, expected_risk_paths: [], expected_missing_inputs: [], expected_assumptions: [] },
   ]);
   vi.mocked(api.fetchExperiments).mockResolvedValue([]);
+  vi.mocked(api.fetchDataSources).mockResolvedValue([]);
+  vi.mocked(api.fetchEvaluationSummary).mockResolvedValue({
+    total_runs: 0,
+    feedback_count: 0,
+    up_count: 0,
+    down_count: 0,
+    approval_rate_pct: null,
+    model_breakdown: [],
+    reason_tag_counts: {},
+    latest_feedback: [],
+  });
   vi.mocked(api.fetchBootstrapStatus).mockResolvedValue({ needs_bootstrap: false });
   vi.mocked(api.fetchLLMConfig).mockResolvedValue({
     mode: 'demo',
@@ -713,6 +732,117 @@ describe('NexusAI Frontend Phase 6', () => {
     await waitFor(() => {
       expect(screen.getByText(/LLM Runtime Mode/i)).toBeInTheDocument();
       expect(screen.getByText(/Allow Automatic Fallback/i)).toBeInTheDocument();
+    });
+  });
+
+  it('previews and ingests a CSV data source and opens clickable citation drawer with feedback', async () => {
+    vi.mocked(api.previewDataSource).mockResolvedValueOnce({
+      filename: 'vendors.csv',
+      file_type: 'csv',
+      size_bytes: 120,
+      sha256_hash: 'deadbeef',
+      duplicate_detected: false,
+      columns: ['supplier_id', 'supplier_name', 'region'],
+      total_count: 1,
+      skipped_rows: 0,
+      suggested_mapping: { supplier_id: 'supplier_id', supplier_name: 'supplier_name', region: 'region' },
+      sample_records: [{ page_or_row: 'row:1', payload: { supplier_id: 'SUP-9', supplier_name: 'Alpha Fab' }, snippet: 'supplier_id: SUP-9 | supplier_name: Alpha Fab' }],
+    });
+    vi.mocked(api.ingestDataSource).mockResolvedValueOnce({
+      source_id: 'src-1',
+      filename: 'vendors.csv',
+      file_type: 'csv',
+      sha256_hash: 'deadbeef',
+      duplicate_detected: false,
+      records_ingested: 1,
+      vectors_indexed: 1,
+      graph_nodes_added: 2,
+      graph_edges_added: 2,
+      skipped_rows: 0,
+      entity_mapping: { supplier_id: 'supplier_id' },
+      status: 'ingested',
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Data Sources/i }));
+    const fileInput = await screen.findByLabelText(/Select file for live ingestion preview/i);
+    const csvFile = new File(['supplier_id,supplier_name,region\nSUP-9,Alpha Fab,Japan'], 'vendors.csv', { type: 'text/csv' });
+    fireEvent.change(fileInput, { target: { files: [csvFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Confirm Ingestion/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Ingestion/i }));
+    await waitFor(() => {
+      expect(api.ingestDataSource).toHaveBeenCalled();
+      expect(screen.getByText(/Graph Nodes Added: 2/i)).toBeInTheDocument();
+    });
+
+    // Switch to Investigations, stream with citations, open citation drawer & submit feedback
+    vi.mocked(api.streamLLM).mockImplementationOnce(async (_payload, handlers) => {
+      handlers.onMeta?.({
+        mode: 'demo',
+        provider: 'demo-deterministic',
+        model: 'deterministic-rule-engine-v1',
+        is_demo_mode: true,
+        run_id: 'run-cit-1',
+        citations: [
+          {
+            index: 1,
+            evidence_id: 'EVID-1',
+            source_name: 'vendors.csv',
+            source_id: 'src-1',
+            page_or_row: 'row:1',
+            excerpt: 'Alpha Fab supplies critical wafers.',
+            relevance: 0.91,
+          },
+        ],
+      });
+      handlers.onToken('Risk exposed via Alpha Fab [1].');
+      handlers.onDone?.({
+        done: true,
+        run_id: 'run-cit-1',
+        provider: 'demo-deterministic',
+        model: 'deterministic-rule-engine-v1',
+        is_demo_mode: true,
+        latency_ms: 42,
+      });
+    });
+    vi.mocked(api.fetchEvidenceContext).mockResolvedValueOnce({
+      evidence_id: 'EVID-1',
+      source_id: 'src-1',
+      source_name: 'vendors.csv',
+      source_type: 'UPLOADED_CSV',
+      page_or_row: 'row:1',
+      excerpt: 'Alpha Fab supplies critical wafers.',
+      full_text: 'Alpha Fab supplies critical wafers.',
+      surrounding_records: [{ page_or_row: 'row:1', text: 'Alpha Fab supplies critical wafers.', is_target: true }],
+    });
+    vi.mocked(api.submitSynthesisFeedback).mockResolvedValueOnce({
+      id: 'fb-1',
+      run_id: 'run-cit-1',
+      rating: 'up',
+      updated: false,
+      created_at: new Date().toISOString(),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
+    const streamBtn = await screen.findByRole('button', { name: /Stream Risk Synthesis/i });
+    fireEvent.click(streamBtn);
+
+    const citBtn = await screen.findByRole('button', { name: '[1]' });
+    fireEvent.click(citBtn);
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: /Evidence citation 1/i })).toBeInTheDocument();
+      expect(screen.getByText(/Cited Passage/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Close citation drawer/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Rate synthesis helpful/i }));
+    await waitFor(() => {
+      expect(api.submitSynthesisFeedback).toHaveBeenCalledWith(
+        expect.objectContaining({ run_id: 'run-cit-1', rating: 'up' })
+      );
     });
   });
 });

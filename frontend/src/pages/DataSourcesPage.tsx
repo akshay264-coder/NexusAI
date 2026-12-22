@@ -1,7 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Upload, Trash2, Search, RefreshCw, FileUp } from 'lucide-react';
+import { Upload, Trash2, Search, RefreshCw, FileUp, Eye, X, CheckCircle2, ArrowRight } from 'lucide-react';
 import { api } from '../services/api';
-import { ConnectorStatus, DocumentMetadata, EvidenceSearchResult } from '../types';
+import {
+  ConnectorStatus,
+  DataSourceIngestResult,
+  DataSourcePreview,
+  DataSourceRecord,
+  DocumentMetadata,
+  EvidenceSearchResult,
+  UploadedDataSource,
+} from '../types';
 import {
   AlertBanner,
   Button,
@@ -12,9 +20,18 @@ import {
   Input,
   LoadingState,
   ResponsiveTable,
+  Select,
   StatusBadge,
   useToast,
 } from '../components/common/UI';
+
+const MAPPING_FIELDS: Array<{ key: string; label: string }> = [
+  { key: 'supplier_id', label: 'Supplier ID' },
+  { key: 'supplier_name', label: 'Supplier Name' },
+  { key: 'region', label: 'Region / Country' },
+  { key: 'revenue', label: 'Revenue / Spend' },
+  { key: 'risk_score', label: 'Risk Score' },
+];
 
 const CONNECTOR_SLUGS: Record<string, string> = {
   'SEC EDGAR': 'sec-edgar',
@@ -23,9 +40,14 @@ const CONNECTOR_SLUGS: Record<string, string> = {
   'World Bank Open Data': 'world-bank',
 };
 
-export const DataSourcesPage: React.FC = () => {
+interface DataSourcesPageProps {
+  onDataSourcesChanged?: () => void;
+}
+
+export const DataSourcesPage: React.FC<DataSourcesPageProps> = ({ onDataSourcesChanged }) => {
   const { pushToast } = useToast();
   const [docs, setDocs] = useState<DocumentMetadata[]>([]);
+  const [sources, setSources] = useState<UploadedDataSource[]>([]);
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [searchQuery, setSearchQuery] = useState('Pacific Silicon single source');
   const [searchResults, setSearchResults] = useState<EvidenceSearchResult[]>([]);
@@ -34,19 +56,102 @@ export const DataSourcesPage: React.FC = () => {
   const [dragging, setDragging] = useState(false);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DocumentMetadata | null>(null);
+  const [deleteSourceTarget, setDeleteSourceTarget] = useState<UploadedDataSource | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Module 1: Preview -> Mapping -> Ingest -> Result pipeline
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<DataSourcePreview | null>(null);
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [previewing, setPreviewing] = useState(false);
+  const [ingesting, setIngesting] = useState(false);
+  const [ingestResult, setIngestResult] = useState<DataSourceIngestResult | null>(null);
+  const [ingestError, setIngestError] = useState<string | null>(null);
+  const [drawerSource, setDrawerSource] = useState<UploadedDataSource | null>(null);
+  const [drawerRecords, setDrawerRecords] = useState<DataSourceRecord[]>([]);
+  const [drawerLoading, setDrawerLoading] = useState(false);
 
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [docList, connList] = await Promise.all([api.fetchDocuments(), api.fetchConnectorsStatus()]);
+      const [docList, connList, srcList] = await Promise.all([
+        api.fetchDocuments(),
+        api.fetchConnectorsStatus(),
+        typeof api.fetchDataSources === 'function' ? api.fetchDataSources().catch(() => []) : Promise.resolve([]),
+      ]);
       setDocs(docList);
       setConnectors(connList);
+      setSources(srcList);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load data sources.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSelectIngestFile = async (file: File) => {
+    setIngestError(null);
+    setIngestResult(null);
+    setPreview(null);
+    setPendingFile(file);
+    setPreviewing(true);
+    try {
+      const prev = await api.previewDataSource(file);
+      setPreview(prev);
+      setMapping(prev.suggested_mapping || {});
+    } catch (err) {
+      setIngestError(err instanceof Error ? err.message : 'Failed to preview file.');
+      setPendingFile(null);
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  const handleConfirmIngest = async () => {
+    if (!pendingFile) return;
+    setIngesting(true);
+    setIngestError(null);
+    try {
+      const res = await api.ingestDataSource(pendingFile, mapping);
+      setIngestResult(res);
+      setPreview(null);
+      setPendingFile(null);
+      pushToast(`Ingested ${res.records_ingested} records and added ${res.graph_nodes_added} graph node(s).`, 'success');
+      onDataSourcesChanged?.();
+      await load();
+    } catch (err) {
+      setIngestError(err instanceof Error ? err.message : 'Ingestion failed.');
+    } finally {
+      setIngesting(false);
+    }
+  };
+
+  const handleOpenRecords = async (src: UploadedDataSource) => {
+    setDrawerSource(src);
+    setDrawerLoading(true);
+    setDrawerRecords([]);
+    try {
+      const res = await api.fetchDataSourceRecords(src.id);
+      setDrawerRecords(res.records || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load source records.');
+    } finally {
+      setDrawerLoading(false);
+    }
+  };
+
+  const confirmDeleteSource = async () => {
+    if (!deleteSourceTarget) return;
+    try {
+      await api.deleteDataSource(deleteSourceTarget.id);
+      setSources((prev) => prev.filter((s) => s.id !== deleteSourceTarget.id));
+      pushToast(`Deleted data source "${deleteSourceTarget.filename}".`, 'info');
+      onDataSourcesChanged?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete data source.');
+    } finally {
+      setDeleteSourceTarget(null);
     }
   };
 
@@ -129,6 +234,247 @@ export const DataSourcesPage: React.FC = () => {
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {error && <ErrorBanner message={error} />}
+
+      {/* Module 1: Live File Upload -> Preview & Mapping -> Graph/Vector Ingestion */}
+      <Card
+        title="Live Data Source Ingestion"
+        subtitle="Upload CSV, JSON, or PDF (max 10 MB) -> preview rows & map fields -> index into SQL, vectors & Knowledge Graph"
+        action={
+          <label className="cursor-pointer px-3 py-1.5 rounded-md bg-nexus-btnPrimary hover:bg-nexus-btnPrimaryHover text-nexus-btnPrimaryText text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150">
+            <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {previewing ? 'Parsing...' : 'Select File to Preview'}
+            <input
+              type="file"
+              accept=".csv,.json,.pdf"
+              aria-label="Select file for live ingestion preview"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleSelectIngestFile(f);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+          </label>
+        }
+      >
+        <div className="space-y-4">
+          {ingestError && <ErrorBanner message={ingestError} />}
+
+          {/* Step progress strip */}
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-nexus-muted">
+            {['1. Upload', '2. Preview & Map', '3. Ingest', '4. Summary'].map((stepLabel, idx) => {
+              const active =
+                (idx === 0 && !preview && !ingestResult) ||
+                (idx === 1 && Boolean(preview)) ||
+                (idx === 2 && ingesting) ||
+                (idx === 3 && Boolean(ingestResult));
+              return (
+                <React.Fragment key={stepLabel}>
+                  <span
+                    className={`px-2 py-0.5 rounded font-medium border ${
+                      active
+                        ? 'bg-nexus-elevated text-nexus-text border-nexus-borderStrong'
+                        : 'bg-transparent text-nexus-muted border-transparent'
+                    }`}
+                  >
+                    {stepLabel}
+                  </span>
+                  {idx < 3 && <ArrowRight className="h-3 w-3 text-nexus-muted" strokeWidth={1.75} aria-hidden="true" />}
+                </React.Fragment>
+              );
+            })}
+          </div>
+
+          {!preview && !ingestResult && (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                const f = e.dataTransfer.files?.[0];
+                if (f) handleSelectIngestFile(f);
+              }}
+              className={`rounded-md border border-dashed p-5 text-center transition-colors duration-150 ${
+                dragging ? 'border-nexus-borderStrong bg-nexus-elevated' : 'border-nexus-border bg-nexus-elevated/40'
+              }`}
+            >
+              <FileUp className="h-5 w-5 text-nexus-muted mx-auto mb-1.5" strokeWidth={1.75} aria-hidden="true" />
+              <p className="text-xs font-medium text-nexus-text">
+                {previewing
+                  ? 'Validating schema and building preview...'
+                  : 'Drop a supplier CSV, JSON dataset, or PDF report here to preview before ingesting'}
+              </p>
+              <p className="text-[11px] text-nexus-muted mt-0.5">
+                Validates extension allowlist, size limit (10 MB), UTF-8 decoding, PDF signature, and SHA-256 duplicates.
+              </p>
+            </div>
+          )}
+
+          {preview && (
+            <div className="space-y-4 border-t border-nexus-border pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-nexus-text">{preview.filename}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-nexus-elevated border border-nexus-border font-mono text-[10px] uppercase text-nexus-muted">
+                    {preview.file_type}
+                  </span>
+                  <span className="font-mono text-nexus-muted tabular-nums">
+                    {preview.total_count} {preview.file_type === 'pdf' ? 'page(s)' : 'row(s)'}
+                  </span>
+                  {preview.duplicate_detected && (
+                    <StatusBadge status="DUPLICATE SHA-256" hideIcon />
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setPreview(null);
+                      setPendingFile(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button size="sm" loading={ingesting} onClick={handleConfirmIngest}>
+                    {ingesting ? 'Ingesting...' : 'Confirm Ingestion'}
+                  </Button>
+                </div>
+              </div>
+
+              {preview.file_type !== 'pdf' && preview.columns.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+                  {MAPPING_FIELDS.map((field) => (
+                    <div key={field.key}>
+                      <label htmlFor={`map-${field.key}`} className="block text-[11px] text-nexus-muted mb-1">
+                        {field.label}
+                      </label>
+                      <Select
+                        id={`map-${field.key}`}
+                        value={mapping[field.key] || ''}
+                        onChange={(e) =>
+                          setMapping((prev) => ({
+                            ...prev,
+                            [field.key]: e.target.value,
+                          }))
+                        }
+                      >
+                        <option value="">Unmapped</option>
+                        {preview.columns.map((col) => (
+                          <option key={col} value={col}>
+                            {col}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <ResponsiveTable caption="Upload preview sample records">
+                <thead className="bg-nexus-elevated text-nexus-muted border-b border-nexus-border">
+                  <tr>
+                    <th className="py-2 px-3 font-medium">Location</th>
+                    <th className="py-2 px-3 font-medium">Parsed Preview</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-nexus-border">
+                  {preview.sample_records.slice(0, 8).map((sr) => (
+                    <tr key={sr.page_or_row} className="hover:bg-nexus-elevated/50">
+                      <td className="py-2 px-3 font-mono text-[11px] text-nexus-muted whitespace-nowrap">
+                        {sr.page_or_row}
+                      </td>
+                      <td className="py-2 px-3 text-nexus-text truncate max-w-2xl">{sr.snippet}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </ResponsiveTable>
+            </div>
+          )}
+
+          {ingestResult && (
+            <div className="rounded-md border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] p-3.5 text-xs flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[var(--status-positive)] shrink-0 mt-0.5" strokeWidth={1.75} />
+                <div>
+                  <div className="font-medium text-nexus-text">
+                    Ingested <span className="font-mono">{ingestResult.filename}</span> into live intelligence store
+                  </div>
+                  <div className="text-[11px] text-nexus-muted font-mono tabular-nums mt-0.5">
+                    Records: {ingestResult.records_ingested} &middot; Vectors: {ingestResult.vectors_indexed} &middot; Graph Nodes Added: {ingestResult.graph_nodes_added} &middot; Edges Added: {ingestResult.graph_edges_added}
+                  </div>
+                </div>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => setIngestResult(null)}>
+                Dismiss
+              </Button>
+            </div>
+          )}
+
+          {sources.length > 0 && (
+            <div className="pt-3 border-t border-nexus-border space-y-2">
+              <div className="text-xs font-medium text-nexus-text">Ingested Live Sources ({sources.length})</div>
+              <ResponsiveTable caption="Ingested Live Data Sources">
+                <thead className="bg-nexus-elevated text-nexus-muted border-b border-nexus-border">
+                  <tr>
+                    <th className="py-2 px-3 font-medium">Source</th>
+                    <th className="py-2 px-3 font-medium">Type</th>
+                    <th className="py-2 px-3 font-medium">Rows/Pages</th>
+                    <th className="py-2 px-3 font-medium">Status</th>
+                    <th className="py-2 px-3 font-medium">Uploaded</th>
+                    <th className="py-2 px-3 font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-nexus-border">
+                  {sources.map((src) => (
+                    <tr key={src.id} className="hover:bg-nexus-elevated/50 transition-colors duration-150">
+                      <td className="py-2 px-3 font-medium text-nexus-text">{src.filename}</td>
+                      <td className="py-2 px-3">
+                        <span className="px-1.5 py-0.5 rounded bg-nexus-elevated border border-nexus-border font-mono text-[10px] uppercase text-nexus-muted">
+                          {src.file_type}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 font-mono tabular-nums text-nexus-text">{src.row_or_page_count}</td>
+                      <td className="py-2 px-3">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] text-nexus-text">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-positive)]" aria-hidden="true" />
+                          {src.status}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 font-mono tabular-nums text-nexus-muted text-[11px]">
+                        {src.created_at ? new Date(src.created_at).toLocaleDateString() : '—'}
+                      </td>
+                      <td className="py-2 px-3">
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenRecords(src)}
+                            className="inline-flex items-center gap-1 text-nexus-text hover:underline text-xs"
+                          >
+                            <Eye className="h-3.5 w-3.5" strokeWidth={1.75} /> View Records
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteSourceTarget(src)}
+                            className="inline-flex items-center gap-1 text-[var(--status-critical)] hover:underline text-xs"
+                            aria-label={`Delete source ${src.filename}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} /> Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </ResponsiveTable>
+            </div>
+          )}
+        </div>
+      </Card>
 
       {/* Drag & Drop + Document Registry */}
       <Card
@@ -295,6 +641,61 @@ export const DataSourcesPage: React.FC = () => {
         onCancel={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
       />
+
+      <ConfirmDialog
+        open={Boolean(deleteSourceTarget)}
+        title="Delete Ingested Data Source?"
+        description={`Remove "${deleteSourceTarget?.filename || ''}", its parsed records, vector chunks, and linked graph entities?`}
+        confirmLabel="Delete Source"
+        onCancel={() => setDeleteSourceTarget(null)}
+        onConfirm={confirmDeleteSource}
+      />
+
+      {/* Records Drawer */}
+      {drawerSource && (
+        <div
+          role="dialog"
+          aria-label={`Records for ${drawerSource.filename}`}
+          className="fixed inset-0 z-50 flex justify-end bg-black/40"
+          onClick={() => setDrawerSource(null)}
+        >
+          <div
+            className="w-full max-w-xl bg-nexus-surface border-l border-nexus-border h-full flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-nexus-border flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-nexus-text truncate">{drawerSource.filename}</div>
+                <div className="text-[11px] font-mono text-nexus-muted tabular-nums">
+                  {drawerSource.file_type.toUpperCase()} &middot; {drawerSource.row_or_page_count} records
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerSource(null)}
+                aria-label="Close records drawer"
+                className="p-1 rounded hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 divide-y divide-nexus-border text-xs">
+              {drawerLoading ? (
+                <LoadingState message="Loading parsed records..." />
+              ) : drawerRecords.length === 0 ? (
+                <EmptyState title="No Records" description="No parsed rows found for this data source." />
+              ) : (
+                drawerRecords.map((rec) => (
+                  <div key={rec.id} className="py-3 space-y-1">
+                    <div className="font-mono text-[10px] text-nexus-muted">{rec.page_or_row}</div>
+                    <p className="text-nexus-text leading-relaxed">{rec.text_chunk}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

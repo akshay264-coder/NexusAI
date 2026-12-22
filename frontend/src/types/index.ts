@@ -709,6 +709,16 @@ export interface LLMConfigUpdatePayload {
   allow_fallback?: boolean;
 }
 
+export interface StreamCitation {
+  index: number;
+  evidence_id: string;
+  source_name: string;
+  source_id?: string | null;
+  page_or_row: string;
+  excerpt: string;
+  relevance: number;
+}
+
 export interface LLMStreamMeta {
   mode: LLMMode;
   provider: string;
@@ -716,6 +726,8 @@ export interface LLMStreamMeta {
   is_demo_mode: boolean;
   fallback_used?: boolean;
   fallback_reason?: string;
+  run_id?: string;
+  citations?: StreamCitation[];
 }
 
 export interface LLMStreamDone {
@@ -727,4 +739,124 @@ export interface LLMStreamDone {
   latency_ms?: number;
   tokens_used?: number | null;
   error?: boolean;
+  run_id?: string;
+  status?: string;
+}
+
+export interface DataSourcePreview {
+  filename: string;
+  file_type: 'csv' | 'json' | 'pdf';
+  size_bytes: number;
+  sha256_hash: string;
+  duplicate_detected: boolean;
+  existing_source_id?: string | null;
+  existing_filename?: string | null;
+  columns: string[];
+  total_count: number;
+  skipped_rows: number;
+  suggested_mapping: Record<string, string>;
+  sample_records: Array<{
+    page_or_row: string;
+    payload: Record<string, unknown>;
+    snippet: string;
+  }>;
+}
+
+export interface DataSourceIngestResult {
+  source_id: string;
+  filename: string;
+  file_type: string;
+  sha256_hash: string;
+  duplicate_detected: boolean;
+  records_ingested: number;
+  vectors_indexed: number;
+  graph_nodes_added: number;
+  graph_edges_added: number;
+  skipped_rows: number;
+  entity_mapping: Record<string, string>;
+  status: string;
+}
+
+export interface UploadedDataSource {
+  id: string;
+  filename: string;
+  file_type: string;
+  sha256_hash: string;
+  size_bytes: number;
+  row_or_page_count: number;
+  status: string;
+  entity_mapping: Record<string, string>;
+  uploaded_by?: string | null;
+  created_at: string;
+}
+
+export interface DataSourceRecord {
+  id: string;
+  source_id: string;
+  page_or_row: string;
+  record_index: number;
+  payload: Record<string, unknown>;
+  text_chunk: string;
+  vector_chunk_id?: string | null;
+}
+
+export interface EvidenceContextResponse {
+  evidence_id: string;
+  source_id?: string | null;
+  source_name: string;
+  source_type: string;
+  page_or_row: string;
+  excerpt: string;
+  full_text: string;
+  entity_associated?: string | null;
+  score?: number | null;
+  surrounding_records: Array<{
+    page_or_row: string;
+    text: string;
+    is_target: boolean;
+    payload?: Record<string, unknown> | null;
+  }>;
+}
+
+export interface SynthesisFeedbackResponse {
+  id: string;
+  run_id: string;
+  evidence_id?: string | null;
+  rating: 'up' | 'down';
+  reason_tag?: string | null;
+  comment?: string | null;
+  created_by?: string | null;
+  updated: boolean;
+  created_at: string;
+}
+
+export interface EvaluationSummary {
+  total_runs: number;
+  feedback_count: number;
+  up_count: number;
+  down_count: number;
+  approval_rate_pct?: number | null;
+  model_breakdown: Array<{
+    llm_mode: string;
+    provider: string;
+    model: string;
+    run_count: number;
+    up_count: number;
+    down_count: number;
+    approval_rate_pct?: number | null;
+  }>;
+  reason_tag_counts: Record<string, number>;
+  latest_feedback: Array<{
+    id: string;
+    run_id: string;
+    run_title: string;
+    llm_mode?: string | null;
+    model?: string | null;
+    evidence_id?: string | null;
+    rating: 'up' | 'down';
+    reason_tag?: string | null;
+    comment?: string | null;
+    created_by?: string | null;
+    created_at: string;
+  }>;
 }
