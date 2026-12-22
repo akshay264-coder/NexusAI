@@ -10,6 +10,7 @@ jobs:
     name: Backend (Migrations & Pytest)
     runs-on: ubuntu-latest
     env:
+      PYTHONPATH: ${{ github.workspace }}
       NEXUS_DEMO_MODE: "true"
       LLM_MODE: "demo"
       SECRET_KEY: "ci-test-secret-key-32-chars-minimum-value"
@@ -34,15 +35,17 @@ jobs:
           DATABASE_URL: "sqlite:////tmp/nexusai_ci_migrations.db"
         run: |
           rm -f /tmp/nexusai_ci_migrations.db
-          alembic upgrade head
-          alembic downgrade -1
-          alembic upgrade head
+          mkdir -p data/uploads
+          python -m alembic upgrade head
+          python -m alembic downgrade -1
+          python -m alembic upgrade head
 
       - name: Run backend test suite
         env:
           DATABASE_URL: "sqlite:////tmp/nexusai_ci_tests.db"
         run: |
-          pytest backend/tests/ -v
+          mkdir -p data/uploads
+          python -m pytest backend/tests/ -v
 
   frontend:
     name: Frontend (Vitest & Production Build)

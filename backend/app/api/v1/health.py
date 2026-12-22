@@ -13,11 +13,20 @@ router = APIRouter()
 
 @router.get("/health", response_model=HealthResponse)
 def check_health(db: Session = Depends(get_db)):
-    # 1. Database reachability
+    # 1. Database reachability + Alembic revision check
+    db_ok = True
+    alembic_revision = None
     db_status = ServiceStatus(status="healthy", details="SQLite/PostgreSQL reachable")
     try:
         db.execute(text("SELECT 1"))
+        try:
+            row = db.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).fetchone()
+            if row and row[0]:
+                alembic_revision = str(row[0])
+        except Exception:
+            alembic_revision = None
     except Exception as e:
+        db_ok = False
         db_status = ServiceStatus(status="unhealthy", details=str(e))
 
     # 2. Knowledge Graph check
@@ -43,13 +52,18 @@ def check_health(db: Session = Depends(get_db)):
         ),
     )
 
-    all_ok = db_status.status == "healthy" and llm_status.status in {"healthy", "configured"}
+    all_ok = db_ok and llm_status.status in {"healthy", "configured"}
     llm_cfg = get_runtime_llm_config()
+    llm_mode = llm_cfg["mode"]
     return HealthResponse(
         status="ok" if all_ok else "degraded",
         project=settings.PROJECT_NAME,
         version=settings.VERSION,
-        demo_mode=(llm_cfg["mode"] == "demo"),
+        demo_mode=(llm_mode == "demo"),
+        demo_ready=db_ok,
+        db_ok=db_ok,
+        alembic_revision=alembic_revision,
+        llm_mode=llm_mode,
         environment=settings.ENVIRONMENT,
         services={
             "database": db_status,

@@ -44,9 +44,11 @@ class Settings(BaseSettings):
 
     # Security & Auth
     SECRET_KEY: str = "nexusai-development-secret-key-32-chars-min-length"
+    JWT_SECRET: Optional[str] = None  # Optional alias; overrides SECRET_KEY if set in env
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     COOKIE_SECURE: bool = False
+    CORS_ORIGINS: Optional[str] = None  # Comma-separated origins (e.g. https://app.vercel.app,http://localhost:3000)
     ALLOWED_ORIGINS: List[str] = [
         "http://localhost:3000",
         "http://localhost:5173",
@@ -66,3 +68,5 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+if settings.JWT_SECRET and settings.SECRET_KEY.startswith(("nexusai-development", "replace-with")):
+    settings.SECRET_KEY = settings.JWT_SECRET

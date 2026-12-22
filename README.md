@@ -8,191 +8,149 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-18-61DAFB.svg)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6.svg)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38B2AC.svg)](https://tailwindcss.com/)
+
+**NexusAI** is a 100% free, open-source **Multi-Agent Financial & Supply Chain Risk Intelligence Platform** built with **FastAPI**, **LangGraph**, **NetworkX**, **SQLAlchemy + Alembic**, and **React + TypeScript + Tailwind CSS**.
+
+All bundled enterprise figures (*Apex Global Technologies*), suppliers, inventory records, and benchmark cases are clearly labeled **synthetic demonstration data** for reproducible local execution with zero paid APIs or GPUs required.
 
 ---
 
-## 1. Project Overview
-
-**NexusAI** is an end-to-end **Multi-Agent Financial & Supply Chain Risk Intelligence Platform**. It integrates deterministic corporate financial analytics, multi-tier supplier concentration math, operational inventory bottleneck modeling, a typed **NetworkX Knowledge Graph**, evidence-grounded **RAG**, and a coordinated **LangGraph multi-agent system** inside a hardened **FastAPI + React** application.
-
-All bundled enterprise figures, supplier profiles, inventory records, and risk memos represent clearly labeled **synthetic demonstration data** (*Apex Global Technologies*) designed for reproducible local exploration and benchmarking without paid APIs or GPUs.
-
----
-
-## 2. Problem Statement & Why Finance + Supply Chain
-
-In most organizations, **corporate finance** (liquidity ratios, debt covenants, working capital) and **supply chain operations** (single-source exposure, inventory days-of-supply, lead times) are monitored in separate tools. In practice, physical supply chain shocks propagate straight onto the balance sheet:
+## Core Intelligence Loop
 
 ```text
-Supplier Shutdown ──▶ Component Shortage ──▶ Inventory Depletion ──▶ Assembly Downtime
-        ──▶ Revenue Exposure ──▶ Working Capital Compression ──▶ Liquidity / Covenant Pressure
+Live CSV / JSON / PDF Upload (Preview -> Column Mapping -> Ingest)
+        │
+        ▼
+SQL Records + Hybrid Vector Index + Live Knowledge Graph Sync
+        │
+        ▼
+7-Agent LangGraph Workflow  +  Token-by-Token SSE Synthesis ([1], [2] Inline Citations)
+        │
+        ▼
+Clickable Source Context Drawer  ──▶  Human Feedback (Up/Down, Reason Tags, Comments)
+        │                                          │
+        ▼                                          ▼
+Scenario Snapshots & Normalized Compare     Live Evaluation Quality Summary
+        │
+        ▼
+Exportable Briefs (PDF / Markdown / Formula-Safe CSV)
+        │
+        ▼
+Enterprise Governance (ADMIN RBAC, Immutable Audit Logs, Hot SQLite Backup)
 ```
 
-NexusAI automates this cross-domain reasoning chain while strictly separating **deterministic Python math** from **evidence-backed LLM explanation** and **Critic verification**.
+---
+
+## Architecture & Release Matrix
+
+| Layer | Implementation | Notes |
+|---|---|---|
+| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, Recharts, React Flow | **11 lazy workspaces**, neutral zinc Light/Dark theme, `Ctrl+K` Command Palette |
+| **Backend API** | FastAPI, Pydantic v2, Uvicorn, `fpdf2`, `pypdf`, `python-multipart` | Structured `/api/v1/health` (`db_ok`, `alembic_revision`, `llm_mode`, `demo_ready`) |
+| **LLM Runtime** | Unified router (`demo` \| `ollama` \| `cloud`) + SSE `/llm/stream` | Live mode switcher in Header/Settings; Gemini & Groq free tiers + local Ollama |
+| **Multi-Agent & Graph** | LangGraph 7-agent orchestration + NetworkX Knowledge Graph | Entity resolution, multi-hop propagation, provenance tags |
+| **Database & Migrations** | SQLAlchemy + Alembic (**`001` → `005_admin_governance_audit`**) | SQLite zero-config default + PostgreSQL 16 compatible |
+| **Security & Governance** | Argon2id, PyJWT rotation/revocation, RBAC (`ADMIN`/`ANALYST`/`VIEWER`) | Audit logs, formula-safe CSV exports, hot `sqlite3.Connection.backup()` |
+| **Automated Tests & CI** | **72 backend `pytest`** + **16 frontend Vitest** + `tsc && vite build` | Automated via `.github/workflows/ci.yml` on `push`/`pull_request` |
 
 ---
 
-## 3. Core Capabilities & Domain Engines
+## 5-Minute Local Quickstart
 
-1. **Financial, Supplier & Operational Intelligence:** Computes corporate ratios & Altman Z-Score (without fabricating missing inputs), supplier Herfindahl-Hirschman Index (HHI) & single-source exposure, and inventory Days-of-Supply & assembly bottlenecks in deterministic Python.
-2. **Cross-Domain Multi-Agent Investigations:** Asks natural-language risk questions and orchestrates 7 LangGraph agents (`Supervisor`, `Financial`, `Supplier`, `Operational`, `Scenario`, `Critic`, `Report`) with SSE progress streaming and Critic verification.
-3. **Dynamic Knowledge Graph & Propagation:** Resolves entities and traverses multi-hop dependency chains (`SUP-001` -> `PART-MCU-88` -> `Edge Compute Gateway` -> Liquidity Pressure) with evidence provenance (`SOURCE_SUPPORTED`, `CALCULATED`, `INFERRED`, `ASSUMED`).
-4. **Scenario Stress Simulation:** Compares baseline vs. disrupted outcomes across supplier halts, material surges, freight shocks, demand swings, and alternate supplier mitigation.
-5. **RAG & Reproducible Benchmarking:** Ingests PDF/CSV/JSON/TXT/MD via table-preserving chunking + hybrid retrieval, and benchmarks Deterministic Baseline vs. Single-Agent RAG vs. Multi-Agent RAG vs. Graph-Enhanced Multi-Agent RAG across 33 controlled synthetic cases.
+### Windows (PowerShell)
+```powershell
+# Terminal 1 — Backend (:8000)
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
 
----
-
-## 4. System Architecture & Data Flow
-
-```mermaid
-flowchart TB
-    UI["React + Vite + Tailwind UI (11 Lazy Workspaces)"] -->|JWT Bearer / HttpOnly Cookie| SEC["Security Middleware (CORS, 413 Cap, Rate Limit, X-Request-ID)"]
-    SEC --> API["FastAPI v1 Endpoints (/auth, /analytics, /investigations, /documents, /graph, /scenarios, /evaluation, /jobs)"]
-
-    API --> LG["LangGraph Multi-Agent Workflow"]
-    API --> DET["Deterministic Engines (Financial, Supplier, Operational, Simulation)"]
-    API --> KG["NetworkX Knowledge Graph & Entity Resolver"]
-    API --> RAG["Document Ingestion & Hybrid Retrieval"]
-    API --> EVAL["Evaluation & Experiment Registry"]
-
-    LG --> DET
-    LG --> KG
-    LG --> RAG
-    LG --> LLM["Hardened LLM Provider (Demo / OpenAI / Anthropic / Ollama)"]
-
-    API --> DB["SQLAlchemy + Alembic (SQLite / Optional PostgreSQL)"]
-    KG --> GRAPHFILE["Persisted Graph JSON (data/knowledge_graph.json)"]
-    API --> UPLOADDIR["UUID-Isolated Uploads (data/uploads)"]
-```
-
-- **Multi-Agent Architecture:** Detailed in [docs/multi_agent_architecture.md](docs/multi_agent_architecture.md).
-- **Knowledge Graph & Propagation:** Detailed in [docs/knowledge_graph.md](docs/knowledge_graph.md).
-- **RAG & Evidence Provenance:** Detailed in [docs/rag_pipeline.md](docs/rag_pipeline.md).
-- **System Overview & Walkthrough:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) (5–7 minute demonstration script).
-
----
-
-## 5. Technology Stack
-
-- **Backend:** Python 3.11+, FastAPI, LangGraph, Pydantic v2, SQLAlchemy, Alembic, NetworkX, Pandas, NumPy, `pypdf`
-- **Security:** Argon2id (`argon2-cffi`), `PyJWT` (access/refresh rotation & DB JTI revocation), RBAC (`ADMIN` / `ANALYST` / `VIEWER`), Upload magic-byte & path-traversal validation
-- **Frontend:** React 18, TypeScript, Vite (route-level `React.lazy` code splitting), Tailwind CSS, Recharts, React Flow, **Enterprise Light (Default) & Dark Theme** (`ThemeProvider` + CSS custom properties), `Inter` / `JetBrains Mono` typography (`tabular-nums`), and `Ctrl+K` Quick Jump `CommandPalette`
-- **AI / Retrieval Abstraction:** Deterministic Demo Mode (`NEXUS_DEMO_MODE=true`), OpenAI-compatible, Anthropic-compatible, Ollama local provider, Qdrant vector store with local hybrid fallback
-- **Testing & Ops:** Pytest, Vitest, Dockerfiles, Docker Compose, SHA-256 checksummed `scripts/backup_restore.py`
-
----
-
-## 6. Setup, Environment & Docker Deployment
-
-### Local Development (Two-Terminal SQLite Demo Mode)
-```bash
-# 1. Install backend dependencies & run migrations
-pip install -r backend/requirements.txt
-alembic upgrade head
-
-# 2. Start FastAPI backend (runs out-of-the-box in Demo Mode without paid API keys)
-uvicorn backend.app.main:app --reload --port 8000
-
-# 3. Build & run React frontend (separate terminal)
+# Terminal 2 — Frontend (:3000)
 cd frontend
 npm ci
-npm run build
 npm run dev
 ```
-Open **`http://localhost:3000`** -> click **Sign In** to register the initial **ADMIN** administrator and follow the 5–7 minute walkthrough in [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md).
 
-### One-Command Docker Compose Startup (PostgreSQL 16 + Optional Ollama)
+### macOS / Linux
 ```bash
-# Core stack: PostgreSQL 16 + FastAPI backend (:8000) + Nginx React frontend (:3000)
-docker compose up --build -d
+# Terminal 1 — Backend (:8000)
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements.txt
+alembic upgrade head
+uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
 
-# Include optional local Ollama LLM container (:11434)
-docker compose --profile local-llm up --build -d
-# Pull a lightweight CPU-friendly model once Ollama is running:
-docker compose exec ollama ollama pull qwen2.5:1.5b
+# Terminal 2 — Frontend (:3000)
+cd frontend && npm ci && npm run dev
 ```
-*(In `docker-compose.yml`, `db` exposes PostgreSQL 16 internally with named volume `nexusai_pgdata`, `backend` runs `alembic upgrade head` automatically once `db` is healthy, and `frontend` serves the built SPA on `http://localhost:3000` with SSE-safe `/api/` proxying to `backend:8000`. Override `SECRET_KEY` and `POSTGRES_PASSWORD` in `.env` for non-local deployments.)*
 
-### Environment Configuration
-Copy `.env.example` to `.env` before customizing `SECRET_KEY`, `DATABASE_URL`, `ALLOWED_ORIGINS`, `COOKIE_SECURE`, or optional LLM settings (`LLM_MODE=demo|ollama|cloud`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `CLOUD_PROVIDER=gemini|openai|groq|anthropic`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`). Keep `ALLOW_LIVE_FALLBACK_TO_DEMO=false` in live environments so provider errors fail explicitly. You can also switch between **Demo**, **Local (Ollama)**, and **Cloud** live at runtime from the header/Settings switcher without restarting.
+Open **`http://localhost:3000`**, click **Sign In** to register the first **ADMIN** account, and explore all 11 workspaces in Demo Mode immediately. Interactive OpenAPI docs live at **`http://localhost:8000/docs`**.
 
-### Deployment Reference
-See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [docs/deployment.md](docs/deployment.md) for backup/recovery and hardening details.
+### Free LLM Configuration (Optional)
+Copy `.env.example` to `.env` (never commit `.env`):
+- **Demo Mode (default):** `LLM_MODE="demo"` — zero keys, offline, deterministic grounded streaming.
+- **Local Ollama:** install from [ollama.com](https://ollama.com), run `ollama pull qwen2.5:1.5b`, set `LLM_MODE="ollama"`.
+- **Google Gemini Free Tier:** get a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey), set `LLM_MODE="cloud"`, `CLOUD_PROVIDER="gemini"`, `GEMINI_API_KEY`.
+- **Groq Free Tier:** get a key at [console.groq.com/keys](https://console.groq.com/keys), set `LLM_MODE="cloud"`, `CLOUD_PROVIDER="groq"`, `GROQ_API_KEY`.
 
----
-
-## 7. API Endpoints Summary
-
-Interactive OpenAPI docs are available at `http://localhost:8000/docs`. Major endpoint groups under `/api/v1`:
-- `/auth/*`: `bootstrap-status`, `register`, `login`, `refresh`, `logout`, `me`, `PATCH /users/{id}/role`
-- `/analytics/*`: `financial`, `suppliers`, `operational`, `simulation`, `propagation`, `datasets/default`
-- `/investigations/*`: create, list, run, status, agents, results, SSE `/stream`
-- `/documents/*` & `/retrieval/search`, `/evidence/{investigation_id}`, `/connectors/*`
-- `/graph/*` (`topology`, `statistics`, `nodes/{id}`, `trace/{id}`, `build`, `resolve`, `subgraph`) & `/scenarios/*` (`run`, `compare`, `history/{id}`)
-- `/evaluation/*` (`datasets`, `cases`, `run`, `experiments`, `scenarios/run`, `ablations/run`) & `/jobs/*`
+### Docker Compose (PostgreSQL 16 + Optional Ollama)
+```bash
+docker compose up --build -d
+# With optional local Ollama container:
+docker compose --profile local-llm up --build -d
+```
 
 ---
 
-## 8. Evaluation Methodology & Measured Benchmark Results
+## 1-Click Free Cloud Deployment (Render + Vercel)
 
-All benchmark evaluations compare 4 controlled configurations across **33 synthetic enterprise cases** (`nexus_benchmark_v1`, `NEXUS_DEMO_MODE=true`, executed in-process on Python 3.13 without external LLM network latency). Full methodology & metric formulas: [docs/EVALUATION_METHODOLOGY.md](docs/EVALUATION_METHODOLOGY.md) and [PHASE_7_EVALUATION_REPORT.md](PHASE_7_EVALUATION_REPORT.md).
-
-| Configuration | Completion | Numerical Acc | Retrieval R@3 | Path Recall | Citation Cov | Contradiction Det | Avg Latency (ms) | Overall |
-|---|---|---|---|---|---|---|---|---|
-| `CONFIG_A_DETERMINISTIC` | 1.00 | 1.0000 | 0.0000 | N/A | 0.0000 | N/A | 1.04 | **0.4800** |
-| `CONFIG_B_SINGLE_AGENT_RAG` | 1.00 | 0.0000 | 1.0000 | 0.0000 | 1.0000 | 0.0000 | 0.68 | **0.3586** |
-| `CONFIG_C_MULTI_AGENT_RAG` | 1.00 | 0.8214 | 1.0000 | 0.0000 | 1.0000 | 0.5000 | 11.37 | **0.8506** |
-| `CONFIG_D_GRAPH_MULTI_AGENT_RAG` | 1.00 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 14.96 | **0.9668** |
-
-*Important Disclosure:* Above benchmark scores reflect controlled deterministic demo-mode runs on synthetic fixtures; live paid OpenAI/Anthropic/Ollama trials were **not executed** because live API credentials are absent in this environment.
+1. **Backend on Render (Free Web Service):**
+   - Connect `akshay264-coder/NexusAI` in [render.com](https://render.com) — Render automatically detects [render.yaml](render.yaml).
+   - Starts in **Demo Mode** with SQLite, runs `alembic upgrade head`, generates `SECRET_KEY`, and probes `/api/v1/health`.
+   - Note: Render free tier uses ephemeral disk; use **Settings → Backup & Data → Download SQLite Backup** or connect a free external Postgres URL (`DATABASE_URL`).
+2. **Frontend on Vercel (Free Hobby):**
+   - Import the repo in [vercel.com](https://vercel.com) with **Root Directory** = `frontend` ([frontend/vercel.json](frontend/vercel.json) handles SPA routing).
+   - Proxy `/api/*` or set your backend origin, then add the deployed Vercel URL to `CORS_ORIGINS` on Render (comma-separated).
 
 ---
 
-## 9. Security Capabilities
+## Key API Endpoint Groups (`/api/v1`)
 
-Documented in [docs/SECURITY.md](docs/SECURITY.md) and validated in [PHASE_9_SECURITY_VALIDATION.md](PHASE_9_SECURITY_VALIDATION.md): Argon2id password hashing, JWT refresh rotation & database JTI revocation, first-user bootstrap `ADMIN` + mass-assignment guard (`403`), server-side RBAC across `ADMIN`/`ANALYST`/`VIEWER` (including evaluation comparison endpoints), magic-byte PDF/JSON/null-byte upload validation with UUID isolation, security headers, 26 MB payload limit (`413`), sliding-window IP rate limiting (`429`), strict CORS, and SHA-256 verified backups.
+- **Health:** `GET /health` (`status`, `db_ok`, `alembic_revision`, `llm_mode`, `demo_ready`), `/health/live`, `/health/ready`
+- **Auth & RBAC:** `/auth/bootstrap-status`, `/register`, `/login`, `/refresh`, `/logout`, `/me`
+- **LLM & History:** `GET/POST/PUT /llm/config`, `POST /llm/stream` (SSE + inline citations), `GET/DELETE /llm/runs`
+- **Live Data Ingestion:** `POST /data-sources/preview`, `POST /data-sources/ingest`, `GET /data-sources`, `GET /data-sources/{id}/records`, `DELETE /data-sources/{id}`
+- **Evidence & Evaluation:** `GET /evidence/{id}/context`, `POST /evaluation/feedback`, `GET /evaluation/summary`, `/evaluation/run`, `/evaluation/experiments`
+- **Graph, Scenarios & Reports:** `/graph/*`, `/scenarios/run`, `/scenarios/snapshots`, `/scenarios/compare`, `POST /reports/export` (`pdf` | `md` | `csv`)
+- **Admin Governance (`ADMIN`-only):** `GET/POST /admin/users`, `PATCH /admin/users/{id}`, `POST /admin/users/{id}/reset-password`, `GET /admin/audit-logs`, `GET /admin/audit-logs/export`, `GET /admin/backup/status`, `GET /admin/backup/sqlite`
 
 ---
 
-## 10. Screenshots
+## Verification & Benchmark Integrity
 
-*Captured from a live local Chrome session driving the running FastAPI backend and React frontend in Demo Mode:*
+Controlled demo-mode evaluation across **33 synthetic cases** (`nexus_benchmark_v1`; full methodology in [docs/EVALUATION_METHODOLOGY.md](docs/EVALUATION_METHODOLOGY.md)):
 
-### Overview Command Dashboard (Light Default & Dark Mode)
+| Configuration | Completion | Numerical Acc | Retrieval R@3 | Path Recall | Citation Cov | Contradiction Det | Overall |
+|---|---|---|---|---|---|---|---|
+| `CONFIG_A_DETERMINISTIC` | 1.00 | 1.0000 | 0.0000 | N/A | 0.0000 | N/A | **0.4800** |
+| `CONFIG_B_SINGLE_AGENT_RAG` | 1.00 | 0.0000 | 1.0000 | 0.0000 | 1.0000 | 0.0000 | **0.3586** |
+| `CONFIG_C_MULTI_AGENT_RAG` | 1.00 | 0.8214 | 1.0000 | 0.0000 | 1.0000 | 0.5000 | **0.8506** |
+| `CONFIG_D_GRAPH_MULTI_AGENT_RAG` | 1.00 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | **0.9668** |
+
+*Synthetic benchmark disclosure: scores above reflect offline deterministic demo-mode execution, not live hosted LLM trials.*
+
+---
+
+## Screenshots
+
 ![NexusAI Overview Light](docs/screenshots/ui_ux/overview-light.png)
-![NexusAI Overview Dark](docs/screenshots/ui_ux/overview-dark.png)
-
-### Multi-Agent Investigation Workspace
 ![NexusAI Investigations](docs/screenshots/ui_ux/investigations.png)
-
-### Financial, Supplier & Operational Intelligence
-![NexusAI Financial Intelligence](docs/screenshots/ui_ux/financial.png)
-![NexusAI Supplier Intelligence](docs/screenshots/ui_ux/suppliers.png)
-![NexusAI Operational Intelligence](docs/screenshots/ui_ux/operations.png)
-
-### Dynamic Knowledge Graph Explorer & Scenario Simulation Lab
 ![NexusAI Knowledge Graph](docs/screenshots/ui_ux/knowledge-graph.png)
 ![NexusAI Scenario Lab](docs/screenshots/ui_ux/scenario-lab.png)
 
-### Evaluation, Reports, Data Sources & Mobile Responsive Shell
-![NexusAI Evaluation](docs/screenshots/ui_ux/evaluation.png)
-![NexusAI Reports](docs/screenshots/ui_ux/reports.png)
-![NexusAI Data Sources](docs/screenshots/ui_ux/data-sources.png)
-![NexusAI Mobile Overview](docs/screenshots/ui_ux/mobile-overview.png)
+More screenshots are stored under [docs/screenshots/ui_ux/](docs/screenshots/ui_ux/).
 
 ---
 
-## 11. Known Limitations, Release Docs & Future Improvements
+## License
 
-Full disclosure in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md):
-- **Unexecuted Live Runtimes:** Docker Compose execution (`docker` binary unavailable), live PostgreSQL integration (`psql`/server unavailable), live external LLM trials (`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`ollama` unavailable), and screen-reader software testing were not executed locally.
-- **Synthetic Data Scope:** Preloaded enterprise datasets and benchmark cases are synthetic and must not be mistaken for real corporate filings.
-- **Future Work:** Run repeated (`N >= 5`) stochastic evaluations on hosted frontier and local Ollama models, back in-process rate limiting with Redis for multi-worker horizontal scaling, and expand connector adapters to authenticated live SEC/trade feeds.
-
----
-
-## 12. License & Release Artifacts
-
-Released under the [MIT License](LICENSE).
-Track project history & audit verification in [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md), [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md), [docs/FINAL_RELEASE_AUDIT.md](docs/FINAL_RELEASE_AUDIT.md), and [docs/FINAL_RELEASE_REPORT.md](docs/FINAL_RELEASE_REPORT.md).
+Released under the [MIT License](LICENSE). See [docs/SECURITY.md](docs/SECURITY.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for architecture and security notes.

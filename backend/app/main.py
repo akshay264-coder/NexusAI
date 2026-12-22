@@ -52,10 +52,15 @@ app = FastAPI(
 # Security, Rate Limiting & Observability Middleware
 app.add_middleware(SecurityAndObservabilityMiddleware)
 
-# Restricted CORS Configuration
+# Restricted CORS Configuration (supports comma-separated CORS_ORIGINS env var or ALLOWED_ORIGINS list)
+_cors_origins = (
+    [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
+    if settings.CORS_ORIGINS
+    else settings.ALLOWED_ORIGINS
+)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.ALLOWED_ORIGINS,
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
