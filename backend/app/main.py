@@ -2,7 +2,8 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.app.core.config import settings
-from backend.app.core.database import init_db
+from backend.app.core.database import SessionLocal, init_db
+from backend.app.core.llm_runtime import load_runtime_llm_config_from_db
 from backend.app.api.v1.health import router as health_router
 from backend.app.api.v1.auth import router as auth_router
 from backend.app.api.v1.analytics import router as analytics_router
@@ -13,6 +14,7 @@ from backend.app.api.v1.graph import router as graph_router
 from backend.app.api.v1.scenarios import router as scenarios_router
 from backend.app.api.v1.evaluation import router as evaluation_router
 from backend.app.api.v1.jobs import router as jobs_router
+from backend.app.api.v1.llm import router as llm_router
 from backend.app.security.middleware import SecurityAndObservabilityMiddleware
 
 if settings.ENVIRONMENT.lower() == "production" and settings.SECRET_KEY.startswith(
@@ -24,6 +26,13 @@ if settings.ENVIRONMENT.lower() == "production" and settings.SECRET_KEY.startswi
 
 # Initialize database schema upon application startup
 init_db()
+
+# Hydrate persisted runtime LLM preferences (if saved in DB)
+try:
+    with SessionLocal() as _db:
+        load_runtime_llm_config_from_db(_db)
+except Exception:
+    pass
 
 # Populate default RAG knowledge corpus from synthetic datasets
 try:
@@ -60,6 +69,7 @@ app.include_router(graph_router, prefix=settings.API_V1_STR, tags=["Knowledge Gr
 app.include_router(scenarios_router, prefix=settings.API_V1_STR, tags=["Scenario Intelligence"])
 app.include_router(evaluation_router, prefix=settings.API_V1_STR, tags=["Evaluation & Benchmarks"])
 app.include_router(jobs_router, prefix=settings.API_V1_STR, tags=["Background Jobs"])
+app.include_router(llm_router, prefix=settings.API_V1_STR, tags=["LLM Runtime & Streaming"])
 
 
 @app.get("/")

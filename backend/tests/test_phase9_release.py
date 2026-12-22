@@ -148,6 +148,12 @@ def test_complete_22_step_user_journey(release_env):
     report = results.json()["final_report"]
     assert report is not None and report["executive_summary"] and len(report["recommendations"]) > 0
 
+    # Cold-restart reconstruction check: clearing in-memory buffer must still return persisted final_report
+    RUNNING_INVESTIGATIONS.clear()
+    reloaded = client.get(f"/api/v1/investigations/{inv_id}/results", headers=hdr)
+    assert reloaded.status_code == 200 and reloaded.json()["final_report"] is not None
+    assert len(reloaded.json()["final_report"]["recommendations"]) > 0
+
     # Steps 14–15: Knowledge Graph exploration & cross-domain propagation trace
     topo = client.get("/api/v1/graph/topology", headers=hdr)
     assert topo.status_code == 200 and len(topo.json()["nodes"]) > 5

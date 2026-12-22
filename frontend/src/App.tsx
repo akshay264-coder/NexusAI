@@ -7,7 +7,7 @@ import { Button, OverviewSkeleton, PageSkeleton, ToastProvider } from './compone
 import { AuthModal, AuthUser } from './components/auth/AuthModal';
 import { ThemeProvider } from './context/ThemeContext';
 import { api, getStoredAccessToken } from './services/api';
-import { HealthStatus, NavTab } from './types';
+import { HealthStatus, LLMConfigSnapshot, LLMConfigUpdatePayload, NavTab } from './types';
 
 // Route-level code splitting to keep initial entry bundle lean
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
@@ -27,6 +27,8 @@ export const App: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [llmConfig, setLlmConfig] = useState<LLMConfigSnapshot | null>(null);
+  const [llmSaving, setLlmSaving] = useState(false);
   const [backendOnline, setBackendOnline] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -44,6 +46,15 @@ export const App: React.FC = () => {
       .catch(() => {
         setBackendOnline(false);
       });
+
+    if (typeof api.fetchLLMConfig === 'function') {
+      api
+        .fetchLLMConfig(true)
+        .then((cfg) => setLlmConfig(cfg))
+        .catch(() => {
+          // leave null if offline
+        });
+    }
 
     if (getStoredAccessToken() && typeof api.fetchMe === 'function') {
       api
@@ -84,6 +95,31 @@ export const App: React.FC = () => {
     setSessionVersion((v) => v + 1);
   };
 
+  const handleRefreshLLMConfig = async () => {
+    if (typeof api.fetchLLMConfig !== 'function') return;
+    try {
+      const cfg = await api.fetchLLMConfig(true);
+      setLlmConfig(cfg);
+    } catch {
+      // keep existing snapshot
+    }
+  };
+
+  const handleUpdateLLMConfig = async (payload: LLMConfigUpdatePayload) => {
+    if (typeof api.updateLLMConfig !== 'function') return;
+    setLlmSaving(true);
+    try {
+      const next = await api.updateLLMConfig(payload);
+      setLlmConfig(next);
+      const h = await api.fetchHealth().catch(() => null);
+      if (h) setHealth(h);
+    } finally {
+      setLlmSaving(false);
+    }
+  };
+
+  const canSwitchLLM = !user || user.role === 'ADMIN' || user.role === 'ANALYST';
+
   const activeNav = NAV_ITEMS.find((i) => i.id === activeTab);
   const activeTitle = activeNav?.label || 'NexusAI';
 
@@ -121,6 +157,17 @@ export const App: React.FC = () => {
               user={user}
               onOpenAuth={() => setAuthModalOpen(true)}
               onLogout={handleLogout}
+              llmConfig={llmConfig}
+              llmSaving={llmSaving}
+              canSwitchLLM={Boolean(user && canSwitchLLM)}
+              onSwitchLLMMode={(mode) => {
+                if (!user) {
+                  setAuthModalOpen(true);
+                  return;
+                }
+                handleUpdateLLMConfig({ mode }).catch(() => {});
+              }}
+              onOpenSettings={() => setActiveTab('settings')}
             />
 
             <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
@@ -146,7 +193,7 @@ export const App: React.FC = () => {
                   }
                 >
                   {activeTab === 'overview' && <OverviewPage onNavigate={setActiveTab} />}
-                  {activeTab === 'investigations' && <InvestigationsPage />}
+                  {activeTab === 'investigations' && <InvestigationsPage llmConfig={llmConfig} />}
                   {activeTab === 'financial' && <FinancialPage />}
                   {activeTab === 'suppliers' && <SuppliersPage />}
                   {activeTab === 'operations' && <OperationsPage />}
@@ -155,7 +202,15 @@ export const App: React.FC = () => {
                   {activeTab === 'reports' && <ReportsPage />}
                   {activeTab === 'data-sources' && <DataSourcesPage />}
                   {activeTab === 'evaluation' && <EvaluationPage />}
-                  {activeTab === 'settings' && <SettingsPage user={user} />}
+                  {activeTab === 'settings' && (
+                    <SettingsPage
+                      user={user}
+                      llmConfig={llmConfig}
+                      llmSaving={llmSaving}
+                      onRefreshLLMConfig={handleRefreshLLMConfig}
+                      onUpdateLLMConfig={handleUpdateLLMConfig}
+                    />
+                  )}
                 </Suspense>
               </ErrorBoundary>
             </main>

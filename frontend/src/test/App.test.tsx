@@ -47,6 +47,9 @@ vi.mock('../services/api', async () => {
       login: vi.fn(),
       logout: vi.fn(),
       fetchMe: vi.fn(),
+      fetchLLMConfig: vi.fn(),
+      updateLLMConfig: vi.fn(),
+      streamLLM: vi.fn(),
     },
   };
 });
@@ -255,6 +258,106 @@ beforeEach(() => {
   ]);
   vi.mocked(api.fetchExperiments).mockResolvedValue([]);
   vi.mocked(api.fetchBootstrapStatus).mockResolvedValue({ needs_bootstrap: false });
+  vi.mocked(api.fetchLLMConfig).mockResolvedValue({
+    mode: 'demo',
+    effective_provider: 'demo',
+    effective_model: 'deterministic-demo-v1',
+    status: 'ready',
+    details: 'Deterministic demo mode active.',
+    allow_fallback: true,
+    ollama_base_url: 'http://localhost:11434',
+    ollama_model: 'qwen2.5:1.5b',
+    cloud_provider: 'gemini',
+    cloud_model: 'gemini-2.0-flash',
+    providers: {
+      demo: {
+        status: 'ready',
+        configured: true,
+        reachable: true,
+        models: ['deterministic-demo-v1'],
+        details: 'Built-in deterministic synthesis.',
+      },
+      ollama: {
+        reachable: false,
+        status: 'unreachable',
+        base_url: 'http://localhost:11434',
+        models: [],
+        recommended_models: ['qwen2.5:1.5b', 'llama3.2:3b'],
+        error: 'Connection refused',
+        details: 'Ollama not reachable.',
+      },
+      cloud: {
+        status: 'missing_key',
+        any_configured: false,
+        active_provider: 'gemini',
+        providers: {
+          gemini: {
+            provider: 'gemini',
+            label: 'Google Gemini',
+            env_var: 'GEMINI_API_KEY',
+            configured: false,
+            status: 'missing_key',
+            default_model: 'gemini-2.0-flash',
+            models: ['gemini-2.0-flash'],
+          },
+          openai: {
+            provider: 'openai',
+            label: 'OpenAI',
+            env_var: 'OPENAI_API_KEY',
+            configured: false,
+            status: 'missing_key',
+            default_model: 'gpt-4o-mini',
+            models: ['gpt-4o-mini'],
+          },
+          groq: {
+            provider: 'groq',
+            label: 'Groq',
+            env_var: 'GROQ_API_KEY',
+            configured: false,
+            status: 'missing_key',
+            default_model: 'llama-3.1-8b-instant',
+            models: ['llama-3.1-8b-instant'],
+          },
+          anthropic: {
+            provider: 'anthropic',
+            label: 'Anthropic',
+            env_var: 'ANTHROPIC_API_KEY',
+            configured: false,
+            status: 'missing_key',
+            default_model: 'claude-3-5-haiku-latest',
+            models: ['claude-3-5-haiku-latest'],
+          },
+        },
+      },
+    },
+  });
+  vi.mocked(api.updateLLMConfig).mockImplementation(async (payload) => ({
+    mode: payload.mode || 'demo',
+    effective_provider: payload.mode || 'demo',
+    effective_model: payload.ollama_model || payload.cloud_model || 'deterministic-demo-v1',
+    status: 'ready',
+    details: 'Updated runtime config.',
+    allow_fallback: payload.allow_fallback ?? true,
+    ollama_base_url: payload.ollama_base_url || 'http://localhost:11434',
+    ollama_model: payload.ollama_model || 'qwen2.5:1.5b',
+    cloud_provider: payload.cloud_provider || 'gemini',
+    cloud_model: payload.cloud_model || 'gemini-2.0-flash',
+    providers: {
+      demo: { status: 'ready', configured: true, reachable: true, models: ['deterministic-demo-v1'], details: 'Demo' },
+      ollama: { reachable: false, status: 'unreachable', base_url: 'http://localhost:11434', models: [], recommended_models: ['qwen2.5:1.5b'], details: 'Unreachable' },
+      cloud: {
+        status: 'missing_key',
+        any_configured: false,
+        active_provider: 'gemini',
+        providers: {
+          gemini: { provider: 'gemini', label: 'Google Gemini', env_var: 'GEMINI_API_KEY', configured: false, status: 'missing_key', default_model: 'gemini-2.0-flash', models: ['gemini-2.0-flash'] },
+          openai: { provider: 'openai', label: 'OpenAI', env_var: 'OPENAI_API_KEY', configured: false, status: 'missing_key', default_model: 'gpt-4o-mini', models: ['gpt-4o-mini'] },
+          groq: { provider: 'groq', label: 'Groq', env_var: 'GROQ_API_KEY', configured: false, status: 'missing_key', default_model: 'llama-3.1-8b-instant', models: ['llama-3.1-8b-instant'] },
+          anthropic: { provider: 'anthropic', label: 'Anthropic', env_var: 'ANTHROPIC_API_KEY', configured: false, status: 'missing_key', default_model: 'claude-3-5-haiku-latest', models: ['claude-3-5-haiku-latest'] },
+        },
+      },
+    },
+  }));
   localStorage.clear();
   document.documentElement.dataset.theme = 'light';
   document.documentElement.classList.remove('dark');
@@ -561,5 +664,55 @@ describe('NexusAI Frontend Phase 6', () => {
       },
       { timeout: 5000 }
     );
+  });
+
+  it('streams AI risk synthesis tokens progressively and preserves partial output on Stop', async () => {
+    let abortSignalRef: AbortSignal | undefined;
+    vi.mocked(api.streamLLM).mockImplementationOnce(async (_payload, handlers, signal) => {
+      abortSignalRef = signal;
+      handlers.onMeta?.({
+        mode: 'demo',
+        provider: 'demo',
+        model: 'deterministic-demo-v1',
+        is_demo_mode: true,
+      });
+      handlers.onToken('Partial ');
+      handlers.onToken('risk summary ');
+      await new Promise<void>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
+    const streamBtn = await screen.findByRole('button', { name: /Stream Risk Synthesis/i }, { timeout: 5000 });
+    fireEvent.click(streamBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Partial risk summary/i)).toBeInTheDocument();
+    });
+    const stopBtn = screen.getByRole('button', { name: /^Stop$/i });
+    fireEvent.click(stopBtn);
+
+    await waitFor(() => {
+      expect(abortSignalRef?.aborted).toBe(true);
+      expect(screen.getByText(/Stopped by user — partial response preserved/i)).toBeInTheDocument();
+      expect(screen.getByText(/Partial risk summary/i)).toBeInTheDocument();
+    });
+  });
+
+  it('renders live LLM runtime mode switcher in Header and Settings panel', async () => {
+    render(<App />);
+    await waitFor(() => {
+      expect(api.fetchLLMConfig).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/LLM Runtime Mode/i)).toBeInTheDocument();
+      expect(screen.getByText(/Allow Automatic Fallback/i)).toBeInTheDocument();
+    });
   });
 });

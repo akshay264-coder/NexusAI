@@ -649,3 +649,82 @@ export interface ScenarioBenchmarkItem {
   assumptions: string[];
   missing_inputs: string[];
 }
+
+export type LLMMode = 'demo' | 'ollama' | 'cloud';
+export type CloudProviderId = 'gemini' | 'openai' | 'groq' | 'anthropic';
+
+export interface CloudProviderEntry {
+  provider: CloudProviderId;
+  label: string;
+  env_var: string;
+  configured: boolean;
+  status: 'configured' | 'missing_key';
+  default_model: string;
+  models: string[];
+}
+
+export interface LLMConfigSnapshot {
+  mode: LLMMode;
+  effective_provider: string;
+  effective_model: string;
+  status: string;
+  details: string;
+  allow_fallback: boolean;
+  ollama_base_url: string;
+  ollama_model: string;
+  cloud_provider: CloudProviderId;
+  cloud_model: string;
+  providers: {
+    demo: {
+      status: string;
+      configured: boolean;
+      reachable: boolean;
+      models: string[];
+      details: string;
+    };
+    ollama: {
+      reachable: boolean | null;
+      status: string;
+      base_url: string;
+      models: string[];
+      recommended_models: string[];
+      error?: string | null;
+      details: string;
+    };
+    cloud: {
+      status: string;
+      any_configured: boolean;
+      active_provider: CloudProviderId;
+      providers: Record<CloudProviderId, CloudProviderEntry>;
+    };
+  };
+}
+
+export interface LLMConfigUpdatePayload {
+  mode?: LLMMode;
+  ollama_base_url?: string;
+  ollama_model?: string;
+  cloud_provider?: CloudProviderId;
+  cloud_model?: string;
+  allow_fallback?: boolean;
+}
+
+export interface LLMStreamMeta {
+  mode: LLMMode;
+  provider: string;
+  model: string;
+  is_demo_mode: boolean;
+  fallback_used?: boolean;
+  fallback_reason?: string;
+}
+
+export interface LLMStreamDone {
+  done: true;
+  provider?: string;
+  model?: string;
+  is_demo_mode?: boolean;
+  fallback_used?: boolean;
+  latency_ms?: number;
+  tokens_used?: number | null;
+  error?: boolean;
+}

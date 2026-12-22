@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.llm_provider import LLMProvider
+from backend.app.core.llm_runtime import get_runtime_llm_config
 from backend.app.rag.retriever import default_retriever
 from backend.app.schemas.health import HealthResponse, ServiceStatus
 
@@ -43,11 +44,12 @@ def check_health(db: Session = Depends(get_db)):
     )
 
     all_ok = db_status.status == "healthy" and llm_status.status in {"healthy", "configured"}
+    llm_cfg = get_runtime_llm_config()
     return HealthResponse(
         status="ok" if all_ok else "degraded",
         project=settings.PROJECT_NAME,
         version=settings.VERSION,
-        demo_mode=settings.NEXUS_DEMO_MODE,
+        demo_mode=(llm_cfg["mode"] == "demo"),
         environment=settings.ENVIRONMENT,
         services={
             "database": db_status,

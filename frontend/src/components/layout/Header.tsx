@@ -12,9 +12,10 @@ import {
   Moon,
   ChevronRight,
 } from 'lucide-react';
-import { HealthStatus } from '../../types';
+import { HealthStatus, LLMConfigSnapshot, LLMMode } from '../../types';
 import { AuthUser } from '../auth/AuthModal';
 import { useTheme } from '../../context/ThemeContext';
+import { CompactLLMModeSwitcher } from '../llm/LLMModeSwitcher';
 
 interface HeaderProps {
   health: HealthStatus | null;
@@ -27,6 +28,11 @@ interface HeaderProps {
   user: AuthUser | null;
   onOpenAuth: () => void;
   onLogout: () => void;
+  llmConfig?: LLMConfigSnapshot | null;
+  llmSaving?: boolean;
+  canSwitchLLM?: boolean;
+  onSwitchLLMMode?: (mode: LLMMode) => void;
+  onOpenSettings?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -40,6 +46,11 @@ export const Header: React.FC<HeaderProps> = ({
   user,
   onOpenAuth,
   onLogout,
+  llmConfig = null,
+  llmSaving = false,
+  canSwitchLLM = false,
+  onSwitchLLMMode,
+  onOpenSettings,
 }) => {
   const { theme, toggleTheme } = useTheme();
 
@@ -77,6 +88,16 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {onSwitchLLMMode && llmConfig && (
+          <CompactLLMModeSwitcher
+            config={llmConfig}
+            saving={llmSaving}
+            canEdit={canSwitchLLM}
+            onChangeMode={onSwitchLLMMode}
+            onOpenSettings={onOpenSettings}
+          />
+        )}
+
         {onOpenCommandPalette && (
           <button
             type="button"

@@ -124,12 +124,12 @@ def _run_and_persist(inv_id: str, state: InvestigationState, db_bind=None):
                     db_ev = EvidenceItem(
                         id=scoped_ev_id,
                         investigation_id=inv_id,
-                        source_type=ev["source_type"],
-                        source_name=ev["source_name"],
-                        page_or_row=ev.get("page_or_row"),
+                        source_type=str(ev["source_type"])[:100],
+                        source_name=str(ev["source_name"])[:255],
+                        page_or_row=str(ev.get("page_or_row"))[:255] if ev.get("page_or_row") is not None else None,
                         extracted_text=ev["extracted_text"],
-                        entity_associated=inv.target_entity,
-                        verification_status=ev.get("verification_status", "VERIFIED"),
+                        entity_associated=str(inv.target_entity)[:255],
+                        verification_status=str(ev.get("verification_status", "VERIFIED"))[:50],
                         confidence_score=ev.get("confidence_score", 1.0),
                     )
                     db.merge(db_ev)
@@ -391,6 +391,61 @@ def get_investigation_results(
 
     recs = db.query(Recommendation).filter(Recommendation.investigation_id == id).all()
     evs = db.query(EvidenceItem).filter(EvidenceItem.investigation_id == id).all()
+    tasks = db.query(AgentTask).filter(AgentTask.investigation_id == id).all()
+    sims = db.query(SimulationRun).filter(SimulationRun.investigation_id == id).order_by(SimulationRun.created_at.desc()).all()
+
+    serialized_evs = [
+        {
+            "id": e.id,
+            "source_type": e.source_type,
+            "source_name": e.source_name,
+            "page_or_row": e.page_or_row,
+            "extracted_text": e.extracted_text,
+            "confidence_score": e.confidence_score,
+        }
+        for e in evs
+    ]
+    serialized_recs = [
+        {
+            "id": r.id,
+            "priority": r.priority,
+            "action_title": r.action_title,
+            "action_details": r.action_details,
+            "estimated_cost_usd": r.estimated_cost_usd,
+            "estimated_risk_reduction": r.estimated_risk_reduction,
+            "status": r.status,
+        }
+        for r in recs
+    ]
+
+    final_report = None
+    if inv.status == "COMPLETED":
+        report_task = next((t for t in tasks if "Report" in t.agent_name and t.output_data), None)
+        critic_task = next((t for t in tasks if "Critic" in t.agent_name), None)
+        sim_latest = sims[0] if sims else None
+        rev_delta = (sim_latest.delta_metrics or {}).get("delta_revenue_usd") if sim_latest else None
+        sim_note = (
+            f" Stressed simulation revenue impact: ${abs(float(rev_delta)):,.2f}."
+            if isinstance(rev_delta, (int, float))
+            else ""
+        )
+        summary_text = (
+            (report_task.output_data.get("summary") if report_task and report_task.output_data else None)
+            or f"Persisted cross-domain risk report for {inv.target_entity}: Risk Level {inv.risk_level} (Score {inv.risk_score}).{sim_note} Supported by {len(serialized_evs)} verified evidence items."
+        )
+        final_report = {
+            "report_id": f"REP-{inv.id[:7]}",
+            "investigation_id": inv.id,
+            "generated_at": (inv.updated_at or inv.created_at).isoformat(),
+            "verification_status": "PASSED" if (critic_task and critic_task.status == "COMPLETED") else inv.status,
+            "executive_summary": summary_text,
+            "epistemic_breakdown": {
+                "assumptions": ["Loaded from persisted SQLite investigation state."],
+                "missing_inputs": [],
+            },
+            "recommendations": serialized_recs,
+            "evidence_references": serialized_evs,
+        }
 
     return {
         "investigation_id": id,
@@ -398,26 +453,9 @@ def get_investigation_results(
         "target_entity": inv.target_entity,
         "risk_level": inv.risk_level,
         "risk_score": inv.risk_score,
-        "evidence_references": [
-            {
-                "id": e.id,
-                "source_type": e.source_type,
-                "source_name": e.source_name,
-                "extracted_text": e.extracted_text,
-                "confidence_score": e.confidence_score,
-            }
-            for e in evs
-        ],
-        "recommendations": [
-            {
-                "id": r.id,
-                "priority": r.priority,
-                "action_title": r.action_title,
-                "action_details": r.action_details,
-                "status": r.status,
-            }
-            for r in recs
-        ],
+        "evidence_references": serialized_evs,
+        "recommendations": serialized_recs,
+        "final_report": final_report,
     }
 
 

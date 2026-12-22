@@ -1,22 +1,55 @@
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: nexusai-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nexusai}
+      POSTGRES_USER: ${POSTGRES_USER:-nexus}
+      # Override POSTGRES_PASSWORD in .env before any non-local deployment
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexusai_local_pg}
+    volumes:
+      - nexusai_pgdata:/var/lib/postgresql/data
+    networks:
+      - nexusai-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexus} -d ${POSTGRES_DB:-nexusai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     container_name: nexusai-backend
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     env_file:
       - path: .env
         required: false
     environment:
-      ENVIRONMENT: ${ENVIRONMENT:-production}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       DEBUG: ${DEBUG:-false}
-      DATABASE_URL: ${DATABASE_URL:-sqlite:///./data/nexusai.db}
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexusai_local_pg}@db:5432/${POSTGRES_DB:-nexusai}}
+      LLM_MODE: ${LLM_MODE:-demo}
       NEXUS_DEMO_MODE: ${NEXUS_DEMO_MODE:-true}
       DEFAULT_LLM_PROVIDER: ${DEFAULT_LLM_PROVIDER:-demo}
       ALLOW_LIVE_FALLBACK_TO_DEMO: ${ALLOW_LIVE_FALLBACK_TO_DEMO:-false}
-      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in your .env file before starting Compose}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-["http://localhost:8080","http://localhost:3000"]}
+      OLLAMA_BASE_URL: ${DOCKER_OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+      CLOUD_PROVIDER: ${CLOUD_PROVIDER:-gemini}
+      CLOUD_MODEL: ${CLOUD_MODEL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Override SECRET_KEY in .env with a 32+ char random string for production
+      SECRET_KEY: ${SECRET_KEY:-nexusai-local-compose-secret-change-in-production-32c}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-["http://localhost:3000","http://127.0.0.1:3000","http://localhost:8080"]}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       UPLOAD_STORAGE_DIR: /app/data/uploads
     ports:
@@ -28,7 +61,7 @@ services:
       - nexusai-internal
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=3)"]
-      interval: 30s
+      interval: 20s
       timeout: 5s
       retries: 3
       start_period: 15s
@@ -43,39 +76,33 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "8080:8080"
+      - "3000:8080"
     networks:
       - nexusai-internal
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
-      interval: 30s
+      interval: 20s
       timeout: 5s
       retries: 3
       start_period: 10s
 
-  postgres:
-    image: postgres:16-alpine
-    container_name: nexusai-postgres
-    profiles: ["postgres"]
+  ollama:
+    image: ollama/ollama:latest
+    container_name: nexusai-ollama
+    profiles: ["local-llm"]
     restart: unless-stopped
-    environment:
-      POSTGRES_DB: nexusai
-      POSTGRES_USER: ${POSTGRES_USER:-nexus}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env when using the postgres profile}
+    ports:
+      - "11434:11434"
     volumes:
-      - nexusai_pgdata:/var/lib/postgresql/data
+      - nexusai_ollama:/root/.ollama
     networks:
       - nexusai-internal
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexus} -d nexusai"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
 
 volumes:
   nexusai_data:
   nexusai_backups:
   nexusai_pgdata:
+  nexusai_ollama:
 
 networks:
   nexusai-internal:

@@ -1,20 +1,39 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw, Shield, Sun, Moon, UserCheck } from 'lucide-react';
 import { api } from '../services/api';
-import { HealthStatus } from '../types';
+import { HealthStatus, LLMConfigSnapshot, LLMConfigUpdatePayload } from '../types';
 import { AuthUser } from '../components/auth/AuthModal';
-import { Button, Card, ErrorBanner, LoadingState, StatusBadge } from '../components/common/UI';
+import { Button, Card, ErrorBanner, LoadingState, StatusBadge, useToast } from '../components/common/UI';
+import { FullLLMConfigPanel } from '../components/llm/LLMModeSwitcher';
 import { useTheme } from '../context/ThemeContext';
 
 interface SettingsPageProps {
   user?: AuthUser | null;
+  llmConfig?: LLMConfigSnapshot | null;
+  llmSaving?: boolean;
+  onRefreshLLMConfig?: () => Promise<void>;
+  onUpdateLLMConfig?: (payload: LLMConfigUpdatePayload) => Promise<void>;
 }
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ user = null }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({
+  user = null,
+  llmConfig = null,
+  llmSaving = false,
+  onRefreshLLMConfig,
+  onUpdateLLMConfig,
+}) => {
   const { theme, setTheme } = useTheme();
+  const { pushToast } = useToast();
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [localLlmConfig, setLocalLlmConfig] = useState<LLMConfigSnapshot | null>(llmConfig);
+  const [localSaving, setLocalSaving] = useState(false);
+  const [llmError, setLlmError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLocalLlmConfig(llmConfig);
+  }, [llmConfig]);
 
   const load = async () => {
     setLoading(true);
@@ -22,12 +41,53 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ user = null }) => {
     try {
       const h = await api.fetchHealth();
       setHealth(h);
+      if (typeof api.fetchLLMConfig === 'function') {
+        const cfg = await api.fetchLLMConfig(true).catch(() => null);
+        if (cfg) setLocalLlmConfig(cfg);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach backend health endpoint.');
     } finally {
       setLoading(false);
     }
   };
+
+  const handleLlmRefresh = async () => {
+    setLlmError(null);
+    try {
+      if (onRefreshLLMConfig) {
+        await onRefreshLLMConfig();
+      } else if (typeof api.fetchLLMConfig === 'function') {
+        const cfg = await api.fetchLLMConfig(true);
+        setLocalLlmConfig(cfg);
+      }
+      pushToast('Refreshed LLM provider probe status.', 'info');
+    } catch (err) {
+      setLlmError(err instanceof Error ? err.message : 'Failed to probe LLM providers.');
+    }
+  };
+
+  const handleLlmUpdate = async (payload: LLMConfigUpdatePayload) => {
+    setLlmError(null);
+    setLocalSaving(true);
+    try {
+      if (onUpdateLLMConfig) {
+        await onUpdateLLMConfig(payload);
+      } else if (typeof api.updateLLMConfig === 'function') {
+        const next = await api.updateLLMConfig(payload);
+        setLocalLlmConfig(next);
+        const h = await api.fetchHealth().catch(() => null);
+        if (h) setHealth(h);
+      }
+      pushToast('Updated runtime LLM configuration.', 'success');
+    } catch (err) {
+      setLlmError(err instanceof Error ? err.message : 'Failed to update LLM runtime mode.');
+    } finally {
+      setLocalSaving(false);
+    }
+  };
+
+  const canEditLlm = Boolean(user && (user.role === 'ADMIN' || user.role === 'ANALYST'));
 
   useEffect(() => {
     load();
@@ -120,6 +180,27 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ user = null }) => {
           </div>
         )}
       </Card>
+
+      {/* Live LLM Runtime Switcher */}
+      {localLlmConfig && (
+        <Card
+          title="LLM Runtime Mode & Provider Switching"
+          subtitle="Switch cleanly between Demo Mode, local Ollama, and Cloud APIs (Gemini, OpenAI, Groq, Anthropic) without restarting."
+        >
+          {llmError && (
+            <div className="mb-3">
+              <ErrorBanner message={llmError} />
+            </div>
+          )}
+          <FullLLMConfigPanel
+            config={localLlmConfig}
+            saving={llmSaving || localSaving}
+            canEdit={canEditLlm}
+            onRefresh={handleLlmRefresh}
+            onUpdate={handleLlmUpdate}
+          />
+        </Card>
+      )}
 
       {/* Runtime Telemetry */}
       <Card

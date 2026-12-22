@@ -12,15 +12,23 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "sqlite:///./nexusai.db"
 
-    # Execution Mode
+    # Execution & LLM Mode
     NEXUS_DEMO_MODE: bool = True
-    DEFAULT_LLM_PROVIDER: str = "demo"  # demo | openai | anthropic | ollama
+    LLM_MODE: str = "demo"  # demo | ollama | cloud
+    DEFAULT_LLM_PROVIDER: str = "demo"  # demo | ollama | gemini | openai | groq | anthropic
     ALLOW_LIVE_FALLBACK_TO_DEMO: bool = False
 
-    # External LLM Keys (Optional)
-    OPENAI_API_KEY: Optional[str] = None
-    ANTHROPIC_API_KEY: Optional[str] = None
+    # Local Ollama Configuration
     OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "qwen2.5:1.5b"
+
+    # Cloud LLM Configuration (Optional)
+    CLOUD_PROVIDER: str = "gemini"  # gemini | openai | groq | anthropic
+    CLOUD_MODEL: Optional[str] = None
+    GEMINI_API_KEY: Optional[str] = None
+    OPENAI_API_KEY: Optional[str] = None
+    GROQ_API_KEY: Optional[str] = None
+    ANTHROPIC_API_KEY: Optional[str] = None
     LLM_TIMEOUT_SECONDS: float = 30.0
     LLM_MAX_RETRIES: int = 2
 

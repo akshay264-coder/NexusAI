@@ -18,6 +18,10 @@ import {
   InventoryRecord,
   Investigation,
   InvestigationResults,
+  LLMConfigSnapshot,
+  LLMConfigUpdatePayload,
+  LLMStreamDone,
+  LLMStreamMeta,
   OperationalAnalysisReport,
   ScenarioBenchmarkItem,
   ScenarioComparisonResult,
@@ -334,4 +338,109 @@ export const api = {
   },
 
   fetchMe: () => request<{ id: string; email: string; full_name: string; role: string; permissions: string[] }>('/auth/me'),
+
+  // LLM Runtime Switching & Token-by-Token SSE Streaming
+  fetchLLMConfig: (probe = true): Promise<LLMConfigSnapshot> =>
+    request<LLMConfigSnapshot>(`/llm/config?probe=${probe ? 'true' : 'false'}`),
+
+  updateLLMConfig: (payload: LLMConfigUpdatePayload): Promise<LLMConfigSnapshot> =>
+    request<LLMConfigSnapshot>('/llm/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  streamLLM: async (
+    payload: {
+      prompt: string;
+      mode?: 'demo' | 'ollama' | 'cloud';
+      cloud_provider?: 'gemini' | 'openai' | 'groq' | 'anthropic';
+      model?: string;
+      allow_fallback?: boolean;
+      include_enterprise_context?: boolean;
+      context?: Record<string, unknown>;
+    },
+    handlers: {
+      onMeta?: (meta: LLMStreamMeta) => void;
+      onToken: (token: string) => void;
+      onDone?: (done: LLMStreamDone) => void;
+      onError?: (message: string) => void;
+    },
+    signal?: AbortSignal
+  ): Promise<void> => {
+    const token = getStoredAccessToken();
+    const headers = new Headers({ 'Content-Type': 'application/json' });
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+
+    let res = await fetch(`${API_BASE}/llm/stream`, {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      body: JSON.stringify(payload),
+      signal,
+    });
+
+    if (res.status === 401) {
+      const refreshed = await tryRefreshToken();
+      if (refreshed) {
+        const retryToken = getStoredAccessToken();
+        if (retryToken) headers.set('Authorization', `Bearer ${retryToken}`);
+        res = await fetch(`${API_BASE}/llm/stream`, {
+          method: 'POST',
+          headers,
+          credentials: 'include',
+          body: JSON.stringify(payload),
+          signal,
+        });
+      }
+    }
+
+    if (!res.ok) {
+      let detail = `Stream request failed (${res.status})`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
+      } catch {
+        // keep default detail
+      }
+      throw new ApiError(res.status, detail);
+    }
+
+    if (!res.body) {
+      throw new Error('ReadableStream not supported by browser response.');
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const raw = trimmed.slice(5).trim();
+          if (!raw) continue;
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed.meta) handlers.onMeta?.(parsed.meta as LLMStreamMeta);
+            else if (typeof parsed.token === 'string') handlers.onToken(parsed.token);
+            else if (parsed.error) handlers.onError?.(String(parsed.error));
+            else if (parsed.done) handlers.onDone?.(parsed as LLMStreamDone);
+          } catch {
+            // skip malformed SSE chunk
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  },
 };

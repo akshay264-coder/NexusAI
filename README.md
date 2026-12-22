@@ -84,7 +84,7 @@ flowchart TB
 
 ## 6. Setup, Environment & Docker Deployment
 
-### Local Development
+### Local Development (Two-Terminal SQLite Demo Mode)
 ```bash
 # 1. Install backend dependencies & run migrations
 pip install -r backend/requirements.txt
@@ -101,11 +101,23 @@ npm run dev
 ```
 Open **`http://localhost:3000`** -> click **Sign In** to register the initial **ADMIN** administrator and follow the 5–7 minute walkthrough in [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md).
 
-### Environment Configuration
-Copy `.env.example` to `.env` before customizing `SECRET_KEY`, `DATABASE_URL`, `ALLOWED_ORIGINS`, `COOKIE_SECURE`, or optional external LLM credentials (`DEFAULT_LLM_PROVIDER`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OLLAMA_BASE_URL`). Keep `ALLOW_LIVE_FALLBACK_TO_DEMO=false` in live environments so provider errors fail closed.
+### One-Command Docker Compose Startup (PostgreSQL 16 + Optional Ollama)
+```bash
+# Core stack: PostgreSQL 16 + FastAPI backend (:8000) + Nginx React frontend (:3000)
+docker compose up --build -d
 
-### Docker Deployment
-Multi-stage containers (`backend/Dockerfile`, `frontend/Dockerfile` + `frontend/nginx.conf`) and `docker-compose.yml` (with persistent volumes and opt-in `postgres` profile) are documented in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [docs/deployment.md](docs/deployment.md). *(Note: Compose YAML syntax was verified; live Docker/PostgreSQL execution was not performed locally because Docker/PostgreSQL runtimes are absent on this host.)*
+# Include optional local Ollama LLM container (:11434)
+docker compose --profile local-llm up --build -d
+# Pull a lightweight CPU-friendly model once Ollama is running:
+docker compose exec ollama ollama pull qwen2.5:1.5b
+```
+*(In `docker-compose.yml`, `db` exposes PostgreSQL 16 internally with named volume `nexusai_pgdata`, `backend` runs `alembic upgrade head` automatically once `db` is healthy, and `frontend` serves the built SPA on `http://localhost:3000` with SSE-safe `/api/` proxying to `backend:8000`. Override `SECRET_KEY` and `POSTGRES_PASSWORD` in `.env` for non-local deployments.)*
+
+### Environment Configuration
+Copy `.env.example` to `.env` before customizing `SECRET_KEY`, `DATABASE_URL`, `ALLOWED_ORIGINS`, `COOKIE_SECURE`, or optional LLM settings (`LLM_MODE=demo|ollama|cloud`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `CLOUD_PROVIDER=gemini|openai|groq|anthropic`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`). Keep `ALLOW_LIVE_FALLBACK_TO_DEMO=false` in live environments so provider errors fail explicitly. You can also switch between **Demo**, **Local (Ollama)**, and **Cloud** live at runtime from the header/Settings switcher without restarting.
+
+### Deployment Reference
+See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [docs/deployment.md](docs/deployment.md) for backup/recovery and hardening details.
 
 ---
 

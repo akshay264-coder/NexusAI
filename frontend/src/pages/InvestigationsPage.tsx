@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw, Sparkles, ShieldCheck } from 'lucide-react';
+import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw, Sparkles, ShieldCheck, Square, Zap } from 'lucide-react';
 import { API_BASE, api } from '../services/api';
-import { Investigation, InvestigationResults, SseAgentEvent } from '../types';
+import { Investigation, InvestigationResults, LLMConfigSnapshot, LLMStreamDone, LLMStreamMeta, SseAgentEvent } from '../types';
 import {
   AlertBanner,
   Button,
@@ -48,7 +48,11 @@ const SUGGESTED_QUESTIONS = [
   },
 ];
 
-export const InvestigationsPage: React.FC = () => {
+interface InvestigationsPageProps {
+  llmConfig?: LLMConfigSnapshot | null;
+}
+
+export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfig }) => {
   const { pushToast } = useToast();
   const [question, setQuestion] = useState(
     'What happens to our financial position if our main semiconductor supplier stops deliveries for 30 days?'
@@ -65,6 +69,14 @@ export const InvestigationsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(true);
   const esRef = useRef<EventSource | null>(null);
+
+  // Live token-by-token SSE synthesis state
+  const [synthOutput, setSynthOutput] = useState('');
+  const [synthStatus, setSynthStatus] = useState<'idle' | 'streaming' | 'stopped' | 'done' | 'error'>('idle');
+  const [synthMeta, setSynthMeta] = useState<LLMStreamMeta | null>(null);
+  const [synthDone, setSynthDone] = useState<LLMStreamDone | null>(null);
+  const [synthError, setSynthError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadList = async () => {
     setLoadingList(true);
@@ -109,8 +121,77 @@ export const InvestigationsPage: React.FC = () => {
     loadList();
     return () => {
       esRef.current?.close();
+      abortRef.current?.abort();
     };
   }, []);
+
+  const handleStartSynthesis = async () => {
+    if (!question.trim() || synthStatus === 'streaming') return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setSynthOutput('');
+    setSynthMeta(null);
+    setSynthDone(null);
+    setSynthError(null);
+    setSynthStatus('streaming');
+
+    let receivedError = false;
+    try {
+      await api.streamLLM(
+        {
+          prompt: question,
+          include_enterprise_context: true,
+          context: {
+            supplier_id: supplierId,
+            disruption_duration_days: durationDays,
+          },
+        },
+        {
+          onMeta: (meta) => setSynthMeta(meta),
+          onToken: (token) => setSynthOutput((prev) => prev + token),
+          onError: (msg) => {
+            receivedError = true;
+            setSynthError(msg);
+            setSynthStatus('error');
+          },
+          onDone: (done) => {
+            setSynthDone(done);
+            if (!receivedError && !done.error && !controller.signal.aborted) {
+              setSynthStatus('done');
+            } else if (done.error) {
+              setSynthStatus('error');
+            }
+          },
+        },
+        controller.signal
+      );
+
+      if (!controller.signal.aborted && !receivedError) {
+        setSynthStatus((prev) => (prev === 'streaming' ? 'done' : prev));
+      }
+    } catch (err) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        setSynthStatus('stopped');
+      } else {
+        setSynthError(err instanceof Error ? err.message : 'Streaming request failed.');
+        setSynthStatus('error');
+      }
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
+    }
+  };
+
+  const handleStopSynthesis = () => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
+    setSynthStatus('stopped');
+  };
 
   const connectStream = (id: string) => {
     esRef.current?.close();
@@ -278,6 +359,82 @@ export const InvestigationsPage: React.FC = () => {
             </Button>
           </div>
         </form>
+      </Card>
+
+      {/* Live Token-by-Token AI Risk Synthesis */}
+      <Card
+        title="Live AI Risk Synthesis"
+        subtitle="Token-by-token streaming grounded in enterprise financial & supply-chain context"
+        action={
+          <div className="flex items-center gap-2">
+            {(synthMeta || llmConfig) && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-nexus-elevated border border-nexus-border text-nexus-muted">
+                <Zap className="h-3 w-3 text-nexus-accent" />
+                {synthMeta
+                  ? `${synthMeta.mode.toUpperCase()} • ${synthMeta.model}`
+                  : `${llmConfig!.mode.toUpperCase()} • ${llmConfig!.effective_model}`}
+              </span>
+            )}
+            {synthStatus === 'streaming' ? (
+              <Button variant="danger" size="sm" onClick={handleStopSynthesis}>
+                <Square className="h-3 w-3 fill-current" /> Stop
+              </Button>
+            ) : (
+              <Button size="sm" onClick={handleStartSynthesis} disabled={!question.trim()}>
+                <Sparkles className="h-3.5 w-3.5" /> Stream Risk Synthesis
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {synthMeta?.fallback_used && (
+            <AlertBanner tone="warning">
+              Fallback active: {synthMeta.fallback_reason || 'Configured live provider was unavailable; switched to demo synthesis.'}
+            </AlertBanner>
+          )}
+          {synthError && <ErrorBanner message={synthError} />}
+
+          {synthStatus === 'idle' && !synthOutput ? (
+            <p className="text-xs text-nexus-muted">
+              Click <span className="font-semibold text-nexus-text">Stream Risk Synthesis</span> to generate a real-time brief for the question above using the active runtime mode ({llmConfig ? llmConfig.mode.toUpperCase() : 'DEMO'}).
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <div
+                aria-live="polite"
+                aria-label="Live AI risk synthesis output"
+                className="rounded-lg bg-nexus-elevated border border-nexus-border p-3.5 text-xs sm:text-[13px] text-nexus-text whitespace-pre-wrap leading-relaxed min-h-[76px] max-h-80 overflow-y-auto font-sans"
+              >
+                {synthOutput}
+                {synthStatus === 'streaming' && (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-nexus-accent animate-pulse"
+                  />
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-nexus-muted">
+                <span>
+                  {synthStatus === 'streaming' && 'Streaming tokens...'}
+                  {synthStatus === 'stopped' && 'Stopped by user — partial response preserved.'}
+                  {synthStatus === 'done' && (
+                    synthMeta?.is_demo_mode
+                      ? 'Completed (Demo simulated stream)'
+                      : 'Completed (Live provider stream)'
+                  )}
+                  {synthStatus === 'error' && 'Stream terminated with an error.'}
+                </span>
+                {synthDone && !synthDone.error && (
+                  <span className="font-mono tabular-nums">
+                    {typeof synthDone.latency_ms === 'number' ? `${Math.round(synthDone.latency_ms)} ms` : ''}
+                    {typeof synthDone.tokens_used === 'number' ? ` • ${synthDone.tokens_used} tokens` : ''}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </Card>
 
       {/* Main Split: History + Timeline/Findings */}

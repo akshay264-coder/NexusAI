@@ -57,7 +57,7 @@ class EvidenceItem(Base):
     investigation_id = Column(String(36), ForeignKey("investigations.id"), nullable=False)
     source_type = Column(String(100), nullable=False)  # FINANCIAL_STATEMENT, SUPPLIER_CONTRACT, ERP_CSV, TRADE_DATA
     source_name = Column(String(255), nullable=False)
-    page_or_row = Column(String(50), nullable=True)
+    page_or_row = Column(String(255), nullable=True)
     extracted_text = Column(Text, nullable=False)
     entity_associated = Column(String(255), nullable=True)
     verification_status = Column(String(50), default="VERIFIED")  # VERIFIED, CONTESTED, REJECTED
@@ -197,3 +197,12 @@ class BackgroundJob(Base):
     created_at = Column(DateTime(timezone=True), default=get_utc_now)
     started_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class RuntimeSetting(Base):
+    __tablename__ = "runtime_settings"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(JSON, nullable=False)
+    updated_by = Column(String(255), nullable=True)
+    updated_at = Column(DateTime(timezone=True), default=get_utc_now, onupdate=get_utc_now)
