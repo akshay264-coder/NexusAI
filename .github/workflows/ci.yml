@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend (Migrations & Pytest)
+    runs-on: ubuntu-latest
+    env:
+      NEXUS_DEMO_MODE: "true"
+      LLM_MODE: "demo"
+      SECRET_KEY: "ci-test-secret-key-32-chars-minimum-value"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Verify Alembic migration round-trip on fresh SQLite DB
+        env:
+          DATABASE_URL: "sqlite:////tmp/nexusai_ci_migrations.db"
+        run: |
+          rm -f /tmp/nexusai_ci_migrations.db
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
+
+      - name: Run backend test suite
+        env:
+          DATABASE_URL: "sqlite:////tmp/nexusai_ci_tests.db"
+        run: |
+          pytest backend/tests/ -v
+
+  frontend:
+    name: Frontend (Vitest & Production Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Vitest unit & integration tests
+        run: npm test -- --run
+
+      - name: Build production bundle (TypeScript + Vite)
+        run: npm run build

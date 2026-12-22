@@ -34,6 +34,9 @@ import {
   SnapshotCompareResponse,
   SynthesisRunSummary,
   SynthesisRunDetail,
+  AdminUserRecord,
+  AuditLogEntry,
+  BackupStatus,
   OperationalAnalysisReport,
   ScenarioBenchmarkItem,
   ScenarioComparisonResult,
@@ -589,4 +592,90 @@ export const api = {
 
   deleteSynthesisRun: (runId: string): Promise<{ message: string; id: string }> =>
     request(`/llm/runs/${encodeURIComponent(runId)}`, { method: 'DELETE' }),
+
+  // Admin Governance, Audit Log & SQLite Backup
+  fetchAdminUsers: (): Promise<AdminUserRecord[]> =>
+    request<AdminUserRecord[]>('/admin/users'),
+
+  createAdminUser: (payload: {
+    email: string;
+    full_name: string;
+    password: string;
+    role: 'ADMIN' | 'ANALYST' | 'VIEWER';
+  }): Promise<AdminUserRecord> =>
+    request<AdminUserRecord>('/admin/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  updateAdminUser: (
+    userId: string,
+    payload: { role?: 'ADMIN' | 'ANALYST' | 'VIEWER'; is_active?: boolean }
+  ): Promise<AdminUserRecord> =>
+    request<AdminUserRecord>(`/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  resetAdminUserPassword: (userId: string, newPassword: string): Promise<{ message: string; id: string }> =>
+    request(`/admin/users/${encodeURIComponent(userId)}/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ new_password: newPassword }),
+    }),
+
+  fetchAuditLogs: (params?: { q?: string; action?: string; limit?: number }): Promise<AuditLogEntry[]> => {
+    const sp = new URLSearchParams();
+    if (params?.q?.trim()) sp.set('q', params.q.trim());
+    if (params?.action?.trim()) sp.set('action', params.action.trim());
+    sp.set('limit', String(params?.limit ?? 100));
+    return request<AuditLogEntry[]>(`/admin/audit-logs?${sp.toString()}`);
+  },
+
+  exportAuditLogsCsv: async (params?: { q?: string; action?: string }): Promise<{ blob: Blob; filename: string }> => {
+    const sp = new URLSearchParams();
+    if (params?.q?.trim()) sp.set('q', params.q.trim());
+    if (params?.action?.trim()) sp.set('action', params.action.trim());
+    const token = getStoredAccessToken();
+    const headers = new Headers();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const res = await fetch(`${API_BASE}/admin/audit-logs/export?${sp.toString()}`, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+    });
+    if (!res.ok) throw new ApiError(res.status, `Audit export failed (${res.status})`);
+    const cd = res.headers.get('Content-Disposition') || '';
+    const match = /filename="?([^";]+)"?/.exec(cd);
+    return { blob: await res.blob(), filename: match ? match[1] : 'nexusai-audit-logs.csv' };
+  },
+
+  fetchBackupStatus: (): Promise<BackupStatus> =>
+    request<BackupStatus>('/admin/backup/status'),
+
+  downloadSqliteBackup: async (): Promise<{ blob: Blob; filename: string }> => {
+    const token = getStoredAccessToken();
+    const headers = new Headers();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const res = await fetch(`${API_BASE}/admin/backup/sqlite`, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      let detail = `Backup download failed (${res.status})`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = String(body.detail);
+      } catch {
+        // ignore
+      }
+      throw new ApiError(res.status, detail);
+    }
+    const cd = res.headers.get('Content-Disposition') || '';
+    const match = /filename="?([^";]+)"?/.exec(cd);
+    return { blob: await res.blob(), filename: match ? match[1] : 'nexusai-backup.db' };
+  },
 };

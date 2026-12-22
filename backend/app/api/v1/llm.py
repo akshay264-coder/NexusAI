@@ -14,6 +14,7 @@ from backend.app.api.v1.analytics import (
     _load_default_inventory,
     _load_default_suppliers,
 )
+from backend.app.core.audit import record_audit_event
 from backend.app.core.database import SessionLocal, get_db
 from backend.app.core.llm_provider import LLMProvider
 from backend.app.core.llm_runtime import (
@@ -101,7 +102,21 @@ def _apply_config_update(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    return build_llm_status_snapshot(probe_ollama_live=True)
+    snapshot = build_llm_status_snapshot(probe_ollama_live=True)
+    record_audit_event(
+        db,
+        user,
+        action="llm.config_updated",
+        target_type="runtime_setting",
+        target_id="llm_config",
+        details={
+            "mode": snapshot.get("mode"),
+            "effective_provider": snapshot.get("effective_provider"),
+            "effective_model": snapshot.get("effective_model"),
+            "allow_fallback": snapshot.get("allow_fallback"),
+        },
+    )
+    return snapshot
 
 
 @router.post("/config")

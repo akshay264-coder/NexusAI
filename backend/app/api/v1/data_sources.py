@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from pypdf import PdfReader
 from sqlalchemy.orm import Session
 
+from backend.app.core.audit import record_audit_event
 from backend.app.core.database import get_db
 from backend.app.graph.builder import get_graph_engine
 from backend.app.models.investigation import (
@@ -578,6 +579,20 @@ def ingest_data_source(
     except Exception:
         pass
 
+    record_audit_event(
+        db,
+        user,
+        action="data_source.ingested",
+        target_type="data_source",
+        target_id=source_id,
+        details={
+            "filename": safe_name,
+            "file_type": file_type,
+            "records_ingested": len(db_records),
+            "graph_nodes_added": nodes_added,
+        },
+    )
+
     return {
         "source_id": source_id,
         "filename": safe_name,
@@ -650,7 +665,7 @@ def get_data_source_records(
 def delete_data_source(
     source_id: str,
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
 ):
     """Delete an uploaded data source, its SQL records, vector chunks, and exclusively owned graph entities."""
     src = db.query(UploadedDataSource).filter(UploadedDataSource.id == source_id).first()
@@ -684,6 +699,15 @@ def delete_data_source(
         engine.save()
     except Exception:
         pass
+
+    record_audit_event(
+        db,
+        user,
+        action="data_source.deleted",
+        target_type="data_source",
+        target_id=source_id,
+        details={"filename": src.filename, "vectors_removed": vectors_removed},
+    )
 
     return {
         "message": f"Deleted data source '{src.filename}'.",

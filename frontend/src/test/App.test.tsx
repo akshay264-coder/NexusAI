@@ -66,6 +66,14 @@ vi.mock('../services/api', async () => {
       fetchSynthesisRuns: vi.fn(),
       fetchSynthesisRun: vi.fn(),
       deleteSynthesisRun: vi.fn(),
+      fetchAdminUsers: vi.fn(),
+      createAdminUser: vi.fn(),
+      updateAdminUser: vi.fn(),
+      resetAdminUserPassword: vi.fn(),
+      fetchAuditLogs: vi.fn(),
+      exportAuditLogsCsv: vi.fn(),
+      fetchBackupStatus: vi.fn(),
+      downloadSqliteBackup: vi.fn(),
     },
   };
 });
@@ -286,6 +294,9 @@ beforeEach(() => {
   });
   vi.mocked(api.fetchScenarioSnapshots).mockResolvedValue([]);
   vi.mocked(api.fetchSynthesisRuns).mockResolvedValue([]);
+  vi.mocked(api.fetchAdminUsers).mockResolvedValue([]);
+  vi.mocked(api.fetchAuditLogs).mockResolvedValue([]);
+  vi.mocked(api.fetchBackupStatus).mockResolvedValue({ dialect: 'sqlite', sqlite_backup_supported: true, size_bytes: 131072 });
   vi.mocked(api.fetchBootstrapStatus).mockResolvedValue({ needs_bootstrap: false });
   vi.mocked(api.fetchLLMConfig).mockResolvedValue({
     mode: 'demo',
@@ -942,6 +953,75 @@ describe('NexusAI Frontend Phase 6', () => {
       await waitFor(() => {
         expect(api.fetchSynthesisRun).toHaveBeenCalledWith('run-hist-1');
         expect(screen.getByText('Reloaded historical synthesis text.')).toBeInTheDocument();
+      });
+    } finally {
+      URL.createObjectURL = createUrlOrig;
+      URL.revokeObjectURL = revokeUrlOrig;
+    }
+  });
+
+  it('exposes Admin Users, Audit Log search/export, and SQLite Backup tabs inside Settings for ADMIN', async () => {
+    vi.mocked(api.fetchBootstrapStatus).mockResolvedValueOnce({ needs_bootstrap: false });
+    vi.mocked(api.login).mockResolvedValueOnce({
+      access_token: 'adm-tok',
+      refresh_token: 'adm-ref',
+      user: { id: 'adm-1', email: 'admin@nexusai.local', full_name: 'Root Admin', role: 'ADMIN', permissions: [] },
+    });
+    vi.mocked(api.fetchAdminUsers).mockResolvedValue([
+      { id: 'adm-1', name: 'Root Admin', full_name: 'Root Admin', email: 'admin@nexusai.local', role: 'ADMIN', is_active: true, created_at: new Date().toISOString() },
+      { id: 'anl-1', name: 'Lead Analyst', full_name: 'Lead Analyst', email: 'analyst@nexusai.local', role: 'ANALYST', is_active: true, created_at: new Date().toISOString() },
+    ]);
+    vi.mocked(api.fetchAuditLogs).mockResolvedValue([
+      { id: 'aud-1', timestamp: new Date().toISOString(), actor_email: 'admin@nexusai.local', actor_role: 'ADMIN', action: 'user.created', target_type: 'user', target_id: 'anl-1', details_json: {}, status: 'success' },
+    ]);
+    vi.mocked(api.exportAuditLogsCsv).mockResolvedValueOnce({
+      blob: new Blob(['Timestamp,Action\n'], { type: 'text/csv' }),
+      filename: 'nexusai-audit-logs.csv',
+    });
+    vi.mocked(api.downloadSqliteBackup).mockResolvedValueOnce({
+      blob: new Blob(['SQLite format 3\0'], { type: 'application/x-sqlite3' }),
+      filename: 'nexusai-backup.db',
+    });
+
+    const createUrlOrig = URL.createObjectURL;
+    const revokeUrlOrig = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock');
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getAllByRole('button', { name: /Sign In/i })[0]);
+      fireEvent.change(screen.getByLabelText(/Work Email/i), { target: { value: 'admin@nexusai.local' } });
+      fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'AdminPass!2026' } });
+      const authBtns = screen.getAllByRole('button', { name: /^Sign In$/i });
+      fireEvent.click(authBtns[authBtns.length - 1]);
+      await waitFor(() => {
+        expect(screen.getByText(/admin@nexusai\.local/i)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
+      const usersTab = await screen.findByRole('tab', { name: /Users & Roles/i });
+      fireEvent.click(usersTab);
+      await waitFor(() => {
+        expect(api.fetchAdminUsers).toHaveBeenCalled();
+        expect(screen.getByText('analyst@nexusai.local')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('tab', { name: /Audit Log/i }));
+      await waitFor(() => {
+        expect(api.fetchAuditLogs).toHaveBeenCalled();
+        expect(screen.getAllByText('user.created').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
+      await waitFor(() => {
+        expect(api.exportAuditLogsCsv).toHaveBeenCalled();
+      });
+
+      fireEvent.click(screen.getByRole('tab', { name: /Backup & Data/i }));
+      const bakBtn = await screen.findByRole('button', { name: /Download SQLite Backup/i });
+      fireEvent.click(bakBtn);
+      await waitFor(() => {
+        expect(api.downloadSqliteBackup).toHaveBeenCalled();
       });
     } finally {
       URL.createObjectURL = createUrlOrig;

@@ -912,3 +912,32 @@ export interface SynthesisRunDetail extends SynthesisRunSummary {
     comment?: string | null;
   } | null;
 }
+
+export interface AdminUserRecord {
+  id: string;
+  name: string;
+  full_name: string;
+  email: string;
+  role: 'ADMIN' | 'ANALYST' | 'VIEWER';
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actor_id?: string | null;
+  actor_email?: string | null;
+  actor_role?: string | null;
+  action: string;
+  target_type?: string | null;
+  target_id?: string | null;
+  details_json: Record<string, unknown>;
+  status: string;
+}
+
+export interface BackupStatus {
+  dialect: string;
+  sqlite_backup_supported: boolean;
+  size_bytes?: number | null;
+}

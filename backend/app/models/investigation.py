@@ -304,3 +304,18 @@ class ScenarioSnapshot(Base):
     narrative_report = Column(Text, nullable=True)
     created_by = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    timestamp = Column(DateTime(timezone=True), index=True, default=get_utc_now, nullable=False)
+    actor_id = Column(String(36), index=True, nullable=True)
+    actor_email = Column(String(255), index=True, nullable=True)
+    actor_role = Column(String(32), nullable=True)
+    action = Column(String(100), index=True, nullable=False)
+    target_type = Column(String(64), nullable=True)
+    target_id = Column(String(255), nullable=True)
+    details_json = Column(JSON, nullable=True)
+    status = Column(String(20), nullable=False, default="success")  # success | failed

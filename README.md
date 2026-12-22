@@ -2,6 +2,7 @@
 
 > **Connecting Financial Intelligence with Supply Chain Decisions.**
 
+[![CI](https://github.com/akshay264-coder/NexusAI/actions/workflows/ci.yml/badge.svg)](https://github.com/akshay264-coder/NexusAI/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg)](https://fastapi.tiangolo.com/)

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.app.api.v1.scenarios import _build_snapshot_comparison_rows
+from backend.app.core.audit import record_audit_event
 from backend.app.core.database import get_db
 from backend.app.models.investigation import ScenarioSnapshot, SynthesisRun, User
 from backend.app.security.auth import UserRole, require_roles
@@ -276,7 +277,7 @@ def _render_pdf(
 def export_report(
     payload: ReportExportRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
 ):
     """Export a risk brief & scenario comparison as PDF, Markdown, or formula-safe CSV."""
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -306,6 +307,14 @@ def export_report(
         citations = run.citations_json or []
 
     filename = _safe_filename(payload.title, payload.format)
+    record_audit_event(
+        db,
+        user,
+        action="report.exported",
+        target_type="report",
+        target_id=filename,
+        details={"format": payload.format, "title": payload.title, "run_id": payload.run_id},
+    )
 
     if payload.format == "pdf":
         data = _render_pdf(payload.title, generated_at, name_a, name_b, rows, narrative, citations)
