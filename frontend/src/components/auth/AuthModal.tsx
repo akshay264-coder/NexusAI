@@ -85,27 +85,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
         e.preventDefault();
         onClose();
       }}
+      style={{ boxShadow: 'var(--shadow-popover)' }}
       aria-labelledby="auth-dialog-title"
-      className="w-full max-w-md rounded-xl bg-nexus-surface border border-nexus-border text-nexus-text p-6 shadow-2xl"
+      className="w-full max-w-md rounded-lg bg-nexus-surface border border-nexus-border text-nexus-text p-5"
     >
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h1 id="auth-dialog-title" className="flex items-center gap-2 text-nexus-text font-semibold text-sm">
-            <Lock className="h-4 w-4 text-nexus-accent" />
+          <h1 id="auth-dialog-title" className="flex items-center gap-2 text-nexus-text font-semibold text-[13px]">
+            <Lock className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />
             {mode === 'login' ? 'Sign In to NexusAI' : 'Register Workspace Account'}
           </h1>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover"
+            className="p-1 rounded-md text-nexus-muted hover:text-nexus-text hover:bg-nexus-elevated transition-colors duration-150"
             aria-label="Close"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
         {needsBootstrap && mode === 'register' && (
-          <div className="p-3 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-xs text-nexus-text leading-relaxed">
+          <div className="p-3 rounded-md bg-nexus-elevated border border-nexus-border text-xs text-nexus-text leading-relaxed">
             First-time setup detected: your initial registered account will bootstrap workspace{' '}
             <strong>ADMIN</strong> privileges.
           </div>
@@ -114,7 +115,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
         {error && (
           <div
             role="alert"
-            className="p-3 rounded-lg bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-xs text-nexus-text"
+            className="p-3 rounded-md bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-xs text-nexus-text"
           >
             {error}
           </div>
@@ -194,11 +195,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
 
         <div className="pt-3 border-t border-nexus-border text-center text-xs text-nexus-muted">
           {mode === 'login' ? (
-            <button type="button" onClick={() => setMode('register')} className="text-nexus-accent hover:underline font-medium">
+            <button type="button" onClick={() => setMode('register')} className="text-nexus-text hover:underline font-medium">
               Need an account? Register here
             </button>
           ) : (
-            <button type="button" onClick={() => setMode('login')} className="text-nexus-accent hover:underline font-medium">
+            <button type="button" onClick={() => setMode('login')} className="text-nexus-text hover:underline font-medium">
               Already registered? Sign In
             </button>
           )}

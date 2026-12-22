@@ -195,8 +195,8 @@ export const SuppliersPage: React.FC = () => {
                   <tr
                     key={s.supplier_id}
                     onClick={() => selectSupplier(s.supplier_id)}
-                    className={`cursor-pointer transition-colors ${
-                      selectedId === s.supplier_id ? 'bg-[var(--accent-soft)]' : 'hover:bg-nexus-hover'
+                    className={`cursor-pointer transition-colors duration-150 ${
+                      selectedId === s.supplier_id ? 'bg-nexus-elevated' : 'hover:bg-nexus-elevated/60'
                     }`}
                   >
                     <td className="py-2.5 px-3">
@@ -245,16 +245,16 @@ export const SuppliersPage: React.FC = () => {
             <EmptyState title="No Supplier Selected" description="Click any supplier to inspect graph dependencies." />
           ) : (
             <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-                  <div className="text-nexus-muted">Annual Spend</div>
-                  <div className="text-sm font-bold text-nexus-text mt-0.5 tabular-nums">
+              <div className="grid grid-cols-2 gap-3 pb-3 border-b border-nexus-border">
+                <div>
+                  <div className="text-[11px] text-nexus-muted">Annual Spend</div>
+                  <div className="text-sm font-semibold text-nexus-text mt-0.5 tabular-nums">
                     {selectedRaw ? formatCurrency(selectedRaw.annual_spend_usd, true) : 'Unavailable'}
                   </div>
                 </div>
-                <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-                  <div className="text-nexus-muted">Credit / Reliability</div>
-                  <div className="text-sm font-bold text-nexus-text mt-0.5 tabular-nums">
+                <div>
+                  <div className="text-[11px] text-nexus-muted">Credit / Reliability</div>
+                  <div className="text-sm font-semibold text-nexus-text mt-0.5 tabular-nums">
                     {selectedRaw ? `${selectedRaw.financial_rating} (${Math.round(selectedRaw.reliability_score * 100)}%)` : '—'}
                   </div>
                 </div>
@@ -276,17 +276,17 @@ export const SuppliersPage: React.FC = () => {
                 <div className="text-nexus-muted font-semibold mb-1.5">
                   Connected Graph Entities ({traceResult?.reachable_nodes.length ?? nodeDetail?.neighbors.length ?? 0})
                 </div>
-                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                <div className="divide-y divide-nexus-border max-h-56 overflow-y-auto">
                   {(traceResult?.reachable_nodes ?? nodeDetail?.neighbors ?? []).map((n) => (
                     <div
                       key={n.id}
-                      className="p-2 rounded-lg bg-nexus-elevated border border-nexus-border flex items-center justify-between gap-2"
+                      className="py-2 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="text-nexus-text font-medium truncate">{n.name}</div>
                         <div className="text-[10px] font-mono text-nexus-muted">{n.id}</div>
                       </div>
-                      <span className="px-1.5 py-0.5 rounded bg-nexus-surface border border-nexus-border text-[10px] font-mono text-nexus-accent shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-nexus-elevated border border-nexus-border text-[10px] font-mono text-nexus-muted shrink-0">
                         {n.node_type}
                       </span>
                     </div>

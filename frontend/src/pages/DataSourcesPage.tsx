@@ -135,8 +135,8 @@ export const DataSourcesPage: React.FC = () => {
         title="Document Intelligence & RAG Corpus"
         subtitle="Supported formats: PDF, CSV, JSON, TXT, MD (up to 25 MB; validated & stored with UUID filenames)"
         action={
-          <label className="cursor-pointer px-3.5 py-2 rounded-lg bg-nexus-accent hover:bg-nexus-accentHover text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors shadow-sm">
-            <Upload className="h-3.5 w-3.5" />
+          <label className="cursor-pointer px-3 py-1.5 rounded-md bg-nexus-btnPrimary hover:bg-nexus-btnPrimaryHover text-nexus-btnPrimaryText text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150">
+            <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
             {uploading ? 'Uploading...' : 'Upload Document'}
             <input type="file" accept=".pdf,.csv,.json,.txt,.md" onChange={handleUpload} className="hidden" />
           </label>
@@ -149,13 +149,13 @@ export const DataSourcesPage: React.FC = () => {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`mb-5 rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
+          className={`mb-5 rounded-md border border-dashed p-5 text-center transition-colors duration-150 ${
             dragging
-              ? 'border-nexus-accent bg-[var(--accent-soft)]'
-              : 'border-nexus-border bg-nexus-elevated'
+              ? 'border-nexus-borderStrong bg-nexus-elevated'
+              : 'border-nexus-border bg-nexus-elevated/40'
           }`}
         >
-          <FileUp className="h-6 w-6 text-nexus-accent mx-auto mb-1.5" aria-hidden="true" />
+          <FileUp className="h-5 w-5 text-nexus-muted mx-auto mb-1.5" strokeWidth={1.75} aria-hidden="true" />
           <p className="text-xs font-medium text-nexus-text">
             {uploading ? 'Validating & indexing chunks...' : 'Drag & drop a financial filing, CSV table, or supplier memo here'}
           </p>
@@ -225,18 +225,18 @@ export const DataSourcesPage: React.FC = () => {
         </form>
 
         {searchResults.length > 0 && (
-          <div className="space-y-2">
+          <div className="divide-y divide-nexus-border border-t border-nexus-border">
             {searchResults.map((r) => (
-              <div key={r.evidence_id} className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-nexus-accent font-mono text-[11px] mb-1">
-                  <span>
+              <div key={r.evidence_id} className="py-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] mb-1">
+                  <span className="text-nexus-text font-medium">
                     {r.doc_name} ({r.page_or_row})
                   </span>
-                  <span className="tabular-nums">
-                    {r.retrieval_type} &bull; Score: {r.score.toFixed(2)} ({r.confidence_tier})
+                  <span className="text-nexus-muted tabular-nums">
+                    {r.retrieval_type} &middot; Score: {r.score.toFixed(2)} ({r.confidence_tier})
                   </span>
                 </div>
-                <p className="text-nexus-text leading-relaxed">{r.text}</p>
+                <p className="text-nexus-muted leading-relaxed">{r.text}</p>
               </div>
             ))}
           </div>
@@ -260,7 +260,7 @@ export const DataSourcesPage: React.FC = () => {
             return (
               <div
                 key={c.source_name}
-                className="p-4 rounded-lg bg-nexus-elevated border border-nexus-border space-y-2 text-xs"
+                className="p-4 rounded-md bg-nexus-elevated/50 border border-nexus-border space-y-2 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-nexus-text">{c.source_name}</span>

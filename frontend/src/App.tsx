@@ -142,8 +142,8 @@ export const App: React.FC = () => {
           />
 
           <div
-            className={`flex-1 flex flex-col min-w-0 min-h-screen transition-all duration-200 ${
-              collapsed ? 'lg:ml-20' : 'lg:ml-64'
+            className={`flex-1 flex flex-col min-w-0 min-h-screen transition-all duration-150 ${
+              collapsed ? 'lg:ml-16' : 'lg:ml-[240px]'
             }`}
           >
             <Header
@@ -170,9 +170,9 @@ export const App: React.FC = () => {
               onOpenSettings={() => setActiveTab('settings')}
             />
 
-            <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+            <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
               {authRequired && !user && (
-                <div className="mb-5 max-w-7xl mx-auto rounded-xl bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="mb-5 max-w-7xl mx-auto rounded-md bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs text-nexus-text leading-relaxed">
                     <strong className="font-semibold">Authentication Required:</strong> Sign in (or register the initial workspace administrator) to query protected NexusAI endpoints.
                   </div>

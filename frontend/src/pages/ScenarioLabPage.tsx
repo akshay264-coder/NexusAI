@@ -265,7 +265,7 @@ export const ScenarioLabPage: React.FC = () => {
               loading={comparing}
               onClick={handleCompare}
             >
-              {!comparing && <GitCompare className="h-3.5 w-3.5 text-[var(--status-positive)]" />}
+              {!comparing && <GitCompare className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} />}
               {comparing ? 'Comparing...' : 'Compare Queued Scenarios'}
             </Button>
           </div>
@@ -382,10 +382,10 @@ export const ScenarioLabPage: React.FC = () => {
           </ResponsiveTable>
 
           {(comparison.assumptions?.length > 0 || comparison.missing_data?.length > 0) && (
-            <div className="mt-4 p-3 rounded-lg bg-nexus-elevated border border-nexus-border text-xs space-y-1 text-nexus-muted">
-              <div className="font-semibold text-nexus-text">5. Assumptions &amp; Missing Inputs</div>
+            <div className="mt-4 pt-3 border-t border-nexus-border text-xs space-y-1 text-nexus-muted">
+              <div className="font-medium text-nexus-text">5. Assumptions &amp; Missing Inputs</div>
               {comparison.assumptions?.map((a, i) => (
-                <div key={i}>• {a}</div>
+                <div key={i}>&middot; {a}</div>
               ))}
             </div>
           )}

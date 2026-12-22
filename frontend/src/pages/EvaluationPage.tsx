@@ -246,11 +246,11 @@ export const EvaluationPage: React.FC = () => {
         subtitle="Execute identical inputs across isolated configurations (A, B, C, D) and persist results"
       >
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2">
             {ALL_CONFIGS.map((cfg) => (
               <label
                 key={cfg.id}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-nexus-elevated border border-nexus-border hover:border-nexus-borderStrong text-xs text-nexus-text cursor-pointer transition-colors"
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-nexus-elevated/70 border border-nexus-border hover:border-nexus-borderStrong text-xs text-nexus-text cursor-pointer transition-colors duration-150"
               >
                 <input
                   type="checkbox"
@@ -487,17 +487,17 @@ export const EvaluationPage: React.FC = () => {
                     <tr
                       key={`${cr.case_id}-${cr.config_id}-${idx}`}
                       onClick={() => setSelectedCase(cr)}
-                      className={`cursor-pointer transition-colors ${
-                        selectedCase === cr ? 'bg-[var(--accent-soft)]' : 'hover:bg-nexus-hover'
+                      className={`cursor-pointer transition-colors duration-150 ${
+                        selectedCase === cr ? 'bg-nexus-elevated' : 'hover:bg-nexus-elevated/60'
                       }`}
                     >
                       <td className="py-2 px-2.5 font-mono text-nexus-text">{cr.case_id}</td>
                       <td className="py-2 px-2.5 text-nexus-muted">{cr.domain}</td>
                       <td className="py-2 px-2.5 font-mono text-[11px] text-nexus-muted">{cr.config_id}</td>
                       <td className="py-2 px-2.5">
-                        <StatusBadge status={cr.status} />
+                        <StatusBadge status={cr.status} hideIcon />
                       </td>
-                      <td className="py-2 px-2.5 font-mono text-nexus-accent tabular-nums">
+                      <td className="py-2 px-2.5 font-mono font-medium text-nexus-text tabular-nums">
                         {cr.overall_case_score !== null && cr.overall_case_score !== undefined
                           ? `${(cr.overall_case_score * 100).toFixed(0)}%`
                           : 'N/A'}
@@ -569,30 +569,30 @@ export const EvaluationPage: React.FC = () => {
             </Button>
           }
         >
-          <div className="space-y-2">
+          <div className="divide-y divide-nexus-border -mx-5 -my-2">
             {experiments.slice(0, 8).map((exp) => (
               <div
                 key={exp.experiment_id}
-                className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border flex flex-wrap items-center justify-between gap-2 text-xs"
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-nexus-elevated/40 transition-colors duration-150"
               >
                 <button
                   type="button"
                   onClick={() => handleSelectExperiment(exp.experiment_id)}
-                  className="text-left hover:text-nexus-accent font-semibold text-nexus-text"
+                  className="text-left hover:underline font-medium text-nexus-text"
                 >
                   {exp.experiment_name}{' '}
                   <span className="font-mono text-nexus-muted text-[11px]">({exp.experiment_id.slice(0, 8)})</span>
                 </button>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-nexus-muted tabular-nums">{exp.runtime_ms.toFixed(0)}ms</span>
-                  <StatusBadge status={exp.status} />
+                  <StatusBadge status={exp.status} hideIcon />
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={() => handleRepeatExperiment(exp.experiment_id)}
                     title="Repeat experiment"
                   >
-                    <RotateCw className="h-3 w-3" /> Repeat
+                    <RotateCw className="h-3 w-3" strokeWidth={1.75} /> Repeat
                   </Button>
                 </div>
               </div>

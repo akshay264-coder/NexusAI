@@ -27,20 +27,20 @@ import {
 import { useTheme } from '../context/ThemeContext';
 
 const NODE_TYPE_COLORS: Record<string, string> = {
-  Supplier: '#D97706',
+  Supplier: '#B45309',
   Component: '#2563EB',
-  Material: '#0284C7',
-  InventoryItem: '#0D9488',
-  Facility: '#7C3AED',
-  Product: '#4F46E5',
-  FinancialMetric: '#DC5252',
-  Risk: '#DC2626',
-  Event: '#EA580C',
-  Scenario: '#9333EA',
-  Document: '#64748B',
-  Country: '#0F766E',
-  Port: '#0369A1',
-  Company: '#1E293B',
+  Material: '#52525B',
+  InventoryItem: '#059669',
+  Facility: '#3F3F46',
+  Product: '#18181B',
+  FinancialMetric: '#DC2626',
+  Risk: '#B91C1C',
+  Event: '#C2410C',
+  Scenario: '#71717A',
+  Document: '#71717A',
+  Country: '#047857',
+  Port: '#334155',
+  Company: '#18181B',
 };
 
 const COLUMN_ORDER: Record<string, number> = {
@@ -182,13 +182,13 @@ export const KnowledgeGraphPage: React.FC = () => {
             <div className="text-left">
               <div
                 className="text-[9px] font-mono font-semibold uppercase tracking-wide"
-                style={{ color: isHighlighted && isDark ? '#93C5FD' : categoryColor }}
+                style={{ color: isHighlighted && isDark ? '#F4F4F5' : isDark ? '#A1A1AA' : categoryColor }}
               >
                 {n.node_type}
               </div>
               <div
-                className="text-[11px] font-semibold truncate max-w-[165px]"
-                style={{ color: isDark ? '#F8FAFC' : '#17243A' }}
+                className="text-[11px] font-medium truncate max-w-[165px]"
+                style={{ color: isDark ? '#F4F4F5' : '#18181B' }}
               >
                 {n.name}
               </div>
@@ -198,18 +198,25 @@ export const KnowledgeGraphPage: React.FC = () => {
         style: {
           background: isHighlighted
             ? isDark
-              ? '#1E3A8A'
-              : '#EFF6FF'
+              ? '#27272A'
+              : '#F4F4F5'
             : isDark
-            ? '#111827'
+            ? '#111113'
             : '#FFFFFF',
-          border: isHighlighted
-            ? `2px solid ${chartTheme.primary}`
-            : `1.5px solid ${categoryColor}`,
-          borderRadius: '8px',
+          borderTop: isHighlighted
+            ? `1.5px solid ${isDark ? '#F4F4F5' : '#18181B'}`
+            : `1px solid ${isDark ? '#3F3F46' : '#E4E4E7'}`,
+          borderRight: isHighlighted
+            ? `1.5px solid ${isDark ? '#F4F4F5' : '#18181B'}`
+            : `1px solid ${isDark ? '#3F3F46' : '#E4E4E7'}`,
+          borderBottom: isHighlighted
+            ? `1.5px solid ${isDark ? '#F4F4F5' : '#18181B'}`
+            : `1px solid ${isDark ? '#3F3F46' : '#E4E4E7'}`,
+          borderLeft: `3px solid ${categoryColor}`,
+          borderRadius: '6px',
           padding: '7px 10px',
           width: 190,
-          boxShadow: isDark ? '0 1px 3px rgba(0,0,0,0.4)' : '0 1px 3px rgba(15,23,42,0.08)',
+          boxShadow: 'none',
         },
       };
     });
@@ -361,8 +368,8 @@ export const KnowledgeGraphPage: React.FC = () => {
                 Dashed amber: Assumed / Inferred (requires validation)
               </span>
             </div>
-            <span className="font-mono text-nexus-accent tabular-nums">
-              Showing {flowNodes.length}/{topology.statistics.total_nodes} nodes &bull; {flowEdges.length}/
+            <span className="font-mono text-nexus-muted tabular-nums">
+              Showing {flowNodes.length}/{topology.statistics.total_nodes} nodes &middot; {flowEdges.length}/
               {topology.statistics.total_edges} edges
             </span>
           </div>
@@ -370,10 +377,10 @@ export const KnowledgeGraphPage: React.FC = () => {
       </Card>
 
       {/* Canvas + Inspector */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         <div
           style={{ backgroundColor: chartTheme.graphBg }}
-          className="xl:col-span-2 h-[540px] rounded-xl border border-nexus-border overflow-hidden relative"
+          className="xl:col-span-2 h-[540px] rounded-lg border border-nexus-border overflow-hidden relative"
         >
           <ReactFlow
             nodes={flowNodes}
@@ -393,8 +400,8 @@ export const KnowledgeGraphPage: React.FC = () => {
             <Background color={chartTheme.graphDot} gap={20} />
             <Controls />
             <MiniMap
-              nodeColor={chartTheme.primary}
-              maskColor={theme === 'dark' ? 'rgba(11,18,32,0.72)' : 'rgba(244,246,249,0.72)'}
+              nodeColor="#71717A"
+              maskColor={theme === 'dark' ? 'rgba(10,10,11,0.72)' : 'rgba(250,250,250,0.72)'}
             />
           </ReactFlow>
         </div>
@@ -424,14 +431,14 @@ export const KnowledgeGraphPage: React.FC = () => {
               </Button>
 
               {traceResult && (
-                <div className="p-3 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-nexus-text leading-relaxed">
+                <div className="p-3 rounded-md bg-nexus-elevated border border-nexus-border text-nexus-text leading-relaxed">
                   <strong>{traceResult.message}</strong> ({traceResult.reachable_nodes.length} reachable nodes)
                 </div>
               )}
 
               <div>
-                <div className="text-nexus-muted font-semibold mb-1.5">Entity Attributes</div>
-                <pre className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border text-[11px] font-mono text-nexus-text overflow-x-auto max-h-60">
+                <div className="text-nexus-muted font-medium mb-1.5">Entity Attributes</div>
+                <pre className="p-3 rounded-md bg-nexus-elevated border border-nexus-border text-[11px] font-mono text-nexus-text overflow-x-auto max-h-60">
                   {JSON.stringify(selectedNode.attributes, null, 2)}
                 </pre>
               </div>

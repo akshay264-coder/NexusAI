@@ -135,37 +135,37 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         subtitle="Access rights are enforced server-side across all API routers."
       >
         {user ? (
-          <div className="space-y-3 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-                <div className="text-nexus-muted">User</div>
-                <div className="font-semibold text-nexus-text mt-0.5 flex items-center gap-1.5">
-                  <UserCheck className="h-3.5 w-3.5 text-nexus-accent" />
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <div className="text-[11px] text-nexus-muted">User</div>
+                <div className="font-medium text-nexus-text mt-1 flex items-center gap-1.5">
+                  <UserCheck className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} />
                   {user.full_name}
                 </div>
               </div>
-              <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-                <div className="text-nexus-muted">Email</div>
-                <div className="font-mono text-nexus-text mt-0.5 truncate">{user.email}</div>
+              <div>
+                <div className="text-[11px] text-nexus-muted">Email</div>
+                <div className="font-mono text-nexus-text mt-1 truncate">{user.email}</div>
               </div>
-              <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-                <div className="text-nexus-muted">Assigned RBAC Role</div>
+              <div>
+                <div className="text-[11px] text-nexus-muted">Assigned RBAC Role</div>
                 <div className="mt-1">
-                  <StatusBadge status={user.role} />
+                  <StatusBadge status={user.role} hideIcon />
                 </div>
               </div>
             </div>
 
             {user.permissions?.length > 0 && (
-              <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-                <div className="text-nexus-muted font-semibold mb-1.5 flex items-center gap-1.5">
-                  <Shield className="h-3.5 w-3.5 text-nexus-accent" /> Granted Permissions
+              <div className="pt-4 border-t border-nexus-border">
+                <div className="text-nexus-muted font-medium mb-2 flex items-center gap-1.5">
+                  <Shield className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} /> Granted Permissions
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {user.permissions.map((perm) => (
                     <span
                       key={perm}
-                      className="px-2 py-0.5 rounded bg-nexus-surface border border-nexus-border font-mono text-[10px] text-nexus-text"
+                      className="px-2 py-0.5 rounded bg-nexus-elevated border border-nexus-border font-mono text-[10px] text-nexus-text"
                     >
                       {perm}
                     </span>
@@ -208,25 +208,25 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         subtitle="Live diagnostic telemetry from /api/v1/health"
         action={
           <Button variant="secondary" size="sm" onClick={load}>
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} /> Refresh
           </Button>
         }
       >
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-            <div className="text-nexus-muted">Project &amp; Version</div>
-            <div className="text-sm font-semibold text-nexus-text mt-1">
+          <div>
+            <div className="text-[11px] text-nexus-muted">Project &amp; Version</div>
+            <div className="text-sm font-semibold text-nexus-text mt-1 tabular-nums">
               {health.project} v{health.version}
             </div>
           </div>
-          <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-            <div className="text-nexus-muted">Environment</div>
+          <div>
+            <div className="text-[11px] text-nexus-muted">Environment</div>
             <div className="text-sm font-semibold text-nexus-text mt-1 capitalize">{health.environment}</div>
           </div>
-          <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-            <div className="text-nexus-muted">Execution Mode</div>
+          <div>
+            <div className="text-[11px] text-nexus-muted">Execution Mode</div>
             <div className="mt-1">
-              <StatusBadge status={health.demo_mode ? 'DEMO MODE ACTIVE' : 'LIVE PROVIDER'} />
+              <StatusBadge status={health.demo_mode ? 'DEMO MODE ACTIVE' : 'LIVE PROVIDER'} hideIcon />
             </div>
           </div>
         </div>
@@ -234,17 +234,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Subsystem Health */}
       <Card title="Subsystem & Provider Health Diagnostics">
-        <div className="space-y-3 text-xs">
+        <div className="divide-y divide-nexus-border -my-2 text-xs">
           {Object.entries(health.services).map(([name, svc]) => (
             <div
               key={name}
-              className="p-3.5 rounded-lg bg-nexus-elevated border border-nexus-border flex flex-wrap items-center justify-between gap-2"
+              className="py-3 flex flex-wrap items-center justify-between gap-2"
             >
               <div>
-                <div className="font-semibold text-nexus-text capitalize">{name.replace('_', ' ')}</div>
-                <div className="text-nexus-muted mt-0.5">{svc?.details || 'Operational'}</div>
+                <div className="font-medium text-nexus-text capitalize">{name.replace('_', ' ')}</div>
+                <div className="text-nexus-muted mt-0.5 text-[11px]">{svc?.details || 'Operational'}</div>
               </div>
-              <StatusBadge status={svc?.status === 'healthy' ? 'HEALTHY' : svc?.status || 'UNKNOWN'} />
+              <StatusBadge status={svc?.status === 'healthy' ? 'HEALTHY' : svc?.status || 'UNKNOWN'} hideIcon />
             </div>
           ))}
         </div>

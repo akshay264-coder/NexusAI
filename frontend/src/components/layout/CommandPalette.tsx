@@ -88,11 +88,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         e.preventDefault();
         onClose();
       }}
+      style={{ boxShadow: 'var(--shadow-popover)' }}
       aria-labelledby="cmd-palette-title"
-      className="rounded-xl bg-nexus-surface border border-nexus-border text-nexus-text w-full max-w-lg p-0 shadow-2xl overflow-hidden"
+      className="rounded-lg bg-nexus-surface border border-nexus-border text-nexus-text w-full max-w-lg p-0 overflow-hidden"
     >
-      <div className="flex items-center gap-2.5 px-4 py-3 border-b border-nexus-border">
-        <Search className="h-4 w-4 text-nexus-muted shrink-0" aria-hidden="true" />
+      <div className="flex items-center gap-2.5 px-3.5 py-2.5 border-b border-nexus-border">
+        <Search className="h-4 w-4 text-nexus-muted shrink-0" strokeWidth={1.75} aria-hidden="true" />
         <input
           id="cmd-palette-title"
           type="search"
@@ -112,7 +113,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </button>
       </div>
 
-      <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+      <div className="max-h-80 overflow-y-auto p-1.5 space-y-0.5">
         {actions.length === 0 ? (
           <div className="py-8 text-center text-xs text-nexus-muted">
             No matching workspaces or commands found.
@@ -125,16 +126,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 key={act.id}
                 type="button"
                 onClick={act.run}
-                className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-left hover:bg-nexus-hover transition-colors"
+                className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-md text-left hover:bg-nexus-elevated transition-colors duration-150"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Icon className="h-4 w-4 text-nexus-accent shrink-0" />
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Icon className="h-4 w-4 text-nexus-muted shrink-0" strokeWidth={1.75} />
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-nexus-text truncate">{act.label}</div>
+                    <div className="text-[13px] font-medium text-nexus-text truncate">{act.label}</div>
                     <div className="text-[11px] text-nexus-muted truncate">{act.subtitle}</div>
                   </div>
                 </div>
-                <ArrowRight className="h-3.5 w-3.5 text-nexus-muted shrink-0" />
+                <ArrowRight className="h-3.5 w-3.5 text-nexus-muted shrink-0" strokeWidth={1.75} />
               </button>
             );
           })

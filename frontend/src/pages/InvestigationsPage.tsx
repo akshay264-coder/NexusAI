@@ -277,7 +277,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
   ).length;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-5 max-w-7xl mx-auto">
       {error && <ErrorBanner message={error} />}
 
       {/* Launch Form */}
@@ -288,13 +288,11 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
         <form onSubmit={handleLaunch} className="space-y-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="inv-question" className="text-xs font-semibold text-nexus-text">
+              <label htmlFor="inv-question" className="text-xs font-medium text-nexus-text">
                 Business Risk Question
               </label>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-nexus-muted inline-flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 text-nexus-accent" /> Suggested:
-                </span>
+                <span className="text-[11px] text-nexus-muted">Presets:</span>
                 {SUGGESTED_QUESTIONS.map((preset) => (
                   <button
                     key={preset.label}
@@ -304,7 +302,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
                       setSupplierId(preset.supplierId);
                       setDurationDays(preset.days);
                     }}
-                    className="px-2.5 py-1 rounded-md bg-nexus-elevated hover:bg-nexus-hover border border-nexus-border text-[11px] text-nexus-text transition-colors"
+                    className="px-2 py-0.5 rounded bg-nexus-elevated hover:bg-nexus-hover border border-nexus-border text-[11px] text-nexus-muted hover:text-nexus-text transition-colors duration-150"
                   >
                     {preset.label}
                   </button>
@@ -316,14 +314,14 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
               rows={2}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              className="w-full rounded-lg bg-nexus-elevated border border-nexus-border p-3 text-xs sm:text-sm text-nexus-text placeholder:text-nexus-muted focus:outline-none focus:border-nexus-accent transition-colors"
+              className="w-full rounded-md bg-nexus-surface border border-nexus-border p-3 text-xs sm:text-[13px] text-nexus-text placeholder:text-nexus-muted focus:outline-none focus:border-nexus-borderStrong focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)] transition-colors duration-150"
               placeholder="Ask a cross-domain financial & supply chain risk question..."
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div>
-              <label htmlFor="inv-supplier" className="block text-xs font-medium text-nexus-muted mb-1.5">
+              <label htmlFor="inv-supplier" className="block text-[11px] font-medium text-nexus-muted mb-1">
                 Primary Supplier Scope
               </label>
               <Select
@@ -340,7 +338,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
             </div>
 
             <div>
-              <label htmlFor="inv-duration" className="block text-xs font-medium text-nexus-muted mb-1.5">
+              <label htmlFor="inv-duration" className="block text-[11px] font-medium text-nexus-muted mb-1">
                 Disruption Duration (Days)
               </label>
               <Input
@@ -350,29 +348,39 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
                 max={365}
                 value={durationDays}
                 onChange={(e) => setDurationDays(Number(e.target.value) || 30)}
+                className="tabular-nums"
               />
             </div>
 
-            <Button type="submit" loading={running} className="w-full py-2.5">
-              {!running && <Play className="h-3.5 w-3.5" />}
+            <Button type="submit" loading={running} className="w-full">
+              {!running && <Play className="h-3.5 w-3.5" strokeWidth={1.75} />}
               {running ? 'Running Multi-Agent Workflow...' : 'Start Investigation'}
             </Button>
           </div>
         </form>
       </Card>
 
-      {/* Live Token-by-Token AI Risk Synthesis */}
+      {/* Live Token-by-Token AI Risk Synthesis Reader */}
       <Card
         title="Live AI Risk Synthesis"
         subtitle="Token-by-token streaming grounded in enterprise financial & supply-chain context"
         action={
           <div className="flex items-center gap-2">
             {(synthMeta || llmConfig) && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-nexus-elevated border border-nexus-border text-nexus-muted">
-                <Zap className="h-3 w-3 text-nexus-accent" />
+              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-mono bg-nexus-elevated border border-nexus-border text-nexus-muted">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    synthStatus === 'streaming'
+                      ? 'bg-[var(--status-positive)] animate-pulse'
+                      : synthStatus === 'error'
+                      ? 'bg-[var(--status-critical)]'
+                      : 'bg-nexus-muted'
+                  }`}
+                  aria-hidden="true"
+                />
                 {synthMeta
-                  ? `${synthMeta.mode.toUpperCase()} • ${synthMeta.model}`
-                  : `${llmConfig!.mode.toUpperCase()} • ${llmConfig!.effective_model}`}
+                  ? `${synthMeta.mode} · ${synthMeta.model}`
+                  : `${llmConfig!.mode} · ${llmConfig!.effective_model}`}
               </span>
             )}
             {synthStatus === 'streaming' ? (
@@ -381,7 +389,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
               </Button>
             ) : (
               <Button size="sm" onClick={handleStartSynthesis} disabled={!question.trim()}>
-                <Sparkles className="h-3.5 w-3.5" /> Stream Risk Synthesis
+                <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} /> Stream Risk Synthesis
               </Button>
             )}
           </div>
@@ -396,26 +404,30 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
           {synthError && <ErrorBanner message={synthError} />}
 
           {synthStatus === 'idle' && !synthOutput ? (
-            <p className="text-xs text-nexus-muted">
-              Click <span className="font-semibold text-nexus-text">Stream Risk Synthesis</span> to generate a real-time brief for the question above using the active runtime mode ({llmConfig ? llmConfig.mode.toUpperCase() : 'DEMO'}).
-            </p>
+            <div className="rounded-md border border-dashed border-nexus-border px-4 py-5 text-xs text-nexus-muted flex items-center gap-2.5">
+              <Zap className="h-4 w-4 shrink-0 text-nexus-muted" strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                Run <span className="font-medium text-nexus-text">Stream Risk Synthesis</span> to generate a real-time brief for the question above using the active runtime mode (
+                <span className="font-mono text-nexus-text">{llmConfig ? llmConfig.mode : 'demo'}</span>).
+              </span>
+            </div>
           ) : (
-            <div className="space-y-2">
+            <div className="rounded-md border border-nexus-border overflow-hidden">
               <div
                 aria-live="polite"
                 aria-label="Live AI risk synthesis output"
-                className="rounded-lg bg-nexus-elevated border border-nexus-border p-3.5 text-xs sm:text-[13px] text-nexus-text whitespace-pre-wrap leading-relaxed min-h-[76px] max-h-80 overflow-y-auto font-sans"
+                className="bg-nexus-elevated/60 p-4 text-[13px] text-nexus-text whitespace-pre-wrap leading-relaxed min-h-[84px] max-h-80 overflow-y-auto"
               >
                 {synthOutput}
                 {synthStatus === 'streaming' && (
                   <span
                     aria-hidden="true"
-                    className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-nexus-accent animate-pulse"
+                    className="inline-block w-[2px] h-3.5 ml-0.5 align-middle bg-nexus-text animate-pulse"
                   />
                 )}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-nexus-muted">
-                <span>
+              <div className="px-4 py-2 bg-nexus-surface border-t border-nexus-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-nexus-muted">
+                <span className="inline-flex items-center gap-1.5">
                   {synthStatus === 'streaming' && 'Streaming tokens...'}
                   {synthStatus === 'stopped' && 'Stopped by user — partial response preserved.'}
                   {synthStatus === 'done' && (
@@ -428,7 +440,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
                 {synthDone && !synthDone.error && (
                   <span className="font-mono tabular-nums">
                     {typeof synthDone.latency_ms === 'number' ? `${Math.round(synthDone.latency_ms)} ms` : ''}
-                    {typeof synthDone.tokens_used === 'number' ? ` • ${synthDone.tokens_used} tokens` : ''}
+                    {typeof synthDone.tokens_used === 'number' ? ` · ${synthDone.tokens_used} tokens` : ''}
                   </span>
                 )}
               </div>
@@ -438,42 +450,47 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
       </Card>
 
       {/* Main Split: History + Timeline/Findings */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         <Card title="Investigations History" subtitle="Select any run to inspect findings & provenance">
           {loadingList ? (
             <LoadingState message="Loading investigations..." />
           ) : investigations.length === 0 ? (
             <EmptyState title="No Investigations" description="Launch an investigation above to begin." />
           ) : (
-            <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-              {investigations.map((inv) => (
-                <button
-                  key={inv.id}
-                  type="button"
-                  onClick={() => selectInvestigation(inv.id)}
-                  className={`w-full text-left p-3 rounded-lg border transition-colors ${
-                    selectedId === inv.id
-                      ? 'bg-[var(--accent-soft)] border-[var(--accent-soft-border)]'
-                      : 'bg-nexus-elevated border-nexus-border hover:bg-nexus-hover'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-nexus-text truncate">{inv.title}</span>
-                    <StatusBadge status={inv.status} />
-                  </div>
-                  <div className="text-[11px] text-nexus-muted mt-1 flex justify-between gap-2">
-                    <span className="truncate">{inv.target_entity}</span>
-                    <span className="font-mono tabular-nums shrink-0">
-                      {new Date(inv.created_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                </button>
-              ))}
+            <div className="divide-y divide-nexus-border -mx-5 -my-5 max-h-[540px] overflow-y-auto">
+              {investigations.map((inv) => {
+                const isSelected = selectedId === inv.id;
+                return (
+                  <button
+                    key={inv.id}
+                    type="button"
+                    onClick={() => selectInvestigation(inv.id)}
+                    className={`w-full text-left px-4 py-3 transition-colors duration-150 ${
+                      isSelected
+                        ? 'bg-nexus-elevated'
+                        : 'bg-nexus-surface hover:bg-nexus-elevated/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs truncate ${isSelected ? 'font-semibold text-nexus-text' : 'font-medium text-nexus-text'}`}>
+                        {inv.title}
+                      </span>
+                      <StatusBadge status={inv.status} hideIcon />
+                    </div>
+                    <div className="text-[11px] text-nexus-muted mt-1 flex justify-between gap-2">
+                      <span className="truncate">{inv.target_entity}</span>
+                      <span className="font-mono tabular-nums shrink-0">
+                        {new Date(inv.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
         </Card>
 
-        <div className="xl:col-span-2 space-y-6 min-w-0">
+        <div className="xl:col-span-2 space-y-5 min-w-0">
           <Card
             title="Agent Execution Timeline"
             subtitle={
@@ -486,7 +503,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
             action={
               selectedId && (
                 <Button variant="ghost" size="sm" onClick={() => selectInvestigation(selectedId)}>
-                  <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} /> Refresh
                 </Button>
               )
             }
@@ -499,42 +516,42 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
               </div>
             )}
 
-            <div className="space-y-2.5">
+            <div className="divide-y divide-nexus-border -mx-5 -my-5">
               {AGENT_PIPELINE.map((stage, idx) => {
                 const evt = [...events].reverse().find((e) => e.agent === stage.key);
                 const isDone = evt?.status === 'COMPLETED';
                 return (
                   <div
                     key={stage.key}
-                    className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border flex items-start justify-between gap-3"
+                    className="px-5 py-3 flex items-start justify-between gap-3 hover:bg-nexus-elevated/40 transition-colors duration-150"
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <div className="mt-0.5 shrink-0">
                         {isDone ? (
-                          <CheckCircle2 className="h-4 w-4 text-[var(--status-positive)]" />
+                          <CheckCircle2 className="h-4 w-4 text-[var(--status-positive)]" strokeWidth={1.75} />
                         ) : evt ? (
-                          <Bot className="h-4 w-4 text-nexus-accent animate-pulse" />
+                          <Bot className="h-4 w-4 text-nexus-accent animate-pulse" strokeWidth={1.75} />
                         ) : (
-                          <Clock className="h-4 w-4 text-nexus-muted" />
+                          <Clock className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />
                         )}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-mono text-nexus-muted">0{idx + 1}</span>
-                          <span className="text-xs font-semibold text-nexus-text">{stage.label}</span>
+                          <span className="text-[10px] font-mono tabular-nums text-nexus-muted">0{idx + 1}</span>
+                          <span className="text-xs font-medium text-nexus-text">{stage.label}</span>
                         </div>
                         <div className="text-[11px] text-nexus-muted mt-0.5">
                           {evt?.action || stage.desc}
                         </div>
                         {evt?.output && (
-                          <p className="text-[11px] text-nexus-text mt-1.5 leading-relaxed bg-nexus-surface p-2 rounded border border-nexus-border">
+                          <p className="text-[11px] text-nexus-text mt-1.5 leading-relaxed bg-nexus-elevated px-2.5 py-2 rounded border border-nexus-border">
                             {evt.output}
                           </p>
                         )}
                       </div>
                     </div>
                     <div className="shrink-0">
-                      <StatusBadge status={evt?.status || 'PENDING'} />
+                      <StatusBadge status={evt?.status || 'PENDING'} hideIcon />
                     </div>
                   </div>
                 );
@@ -545,7 +562,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
           {results?.final_report && (
             <Card
               title="Verified Investigation Brief"
-              subtitle={`Report ${results.final_report.report_id} • Critic Status: ${results.final_report.verification_status}`}
+              subtitle={`Report ${results.final_report.report_id} · Critic Status: ${results.final_report.verification_status}`}
               action={
                 <Tabs
                   activeId={resultTab}
@@ -560,27 +577,27 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
             >
               {resultTab === 'summary' && (
                 <div className="space-y-4">
-                  <div className="p-3.5 rounded-lg bg-nexus-elevated border border-nexus-border text-xs sm:text-[13px] text-nexus-text leading-relaxed">
+                  <p className="text-xs sm:text-[13px] text-nexus-text leading-relaxed">
                     {results.final_report.executive_summary}
-                  </div>
+                  </p>
 
-                  <div>
+                  <div className="pt-4 border-t border-nexus-border">
                     <h4 className="text-xs font-semibold text-nexus-text mb-2.5 flex items-center gap-1.5">
-                      <ShieldCheck className="h-3.5 w-3.5 text-[var(--status-positive)]" />
+                      <ShieldCheck className="h-3.5 w-3.5 text-[var(--status-positive)]" strokeWidth={1.75} />
                       Recommended Mitigations
                     </h4>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                       {results.final_report.recommendations.map((rec) => (
-                        <div key={rec.id} className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border space-y-1.5">
+                        <div key={rec.id} className="p-3 rounded-md bg-nexus-elevated border border-nexus-border space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <StatusBadge status={rec.priority} />
+                            <StatusBadge status={rec.priority} hideIcon />
                             {rec.estimated_cost_usd !== undefined && (
                               <span className="font-mono text-nexus-muted tabular-nums">
                                 {formatCurrency(rec.estimated_cost_usd, true)}
                               </span>
                             )}
                           </div>
-                          <div className="font-semibold text-nexus-text">{rec.action_title}</div>
+                          <div className="font-medium text-nexus-text">{rec.action_title}</div>
                           <p className="text-nexus-muted text-[11px] leading-relaxed">{rec.action_details}</p>
                         </div>
                       ))}
@@ -590,29 +607,29 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({ llmConfi
               )}
 
               {resultTab === 'evidence' && (
-                <div className="space-y-2 max-h-80 overflow-y-auto">
+                <div className="divide-y divide-nexus-border -my-2 max-h-80 overflow-y-auto">
                   {(results.evidence_references || []).map((ev, idx) => (
-                    <div key={`${ev.id}-${idx}`} className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border text-xs">
-                      <div className="flex items-center justify-between gap-2 text-nexus-accent font-mono text-[11px]">
-                        <span className="truncate">{ev.source_name}</span>
+                    <div key={`${ev.id}-${idx}`} className="py-3 text-xs">
+                      <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-nexus-muted">
+                        <span className="truncate text-nexus-text">{ev.source_name}</span>
                         <span className="tabular-nums shrink-0">Confidence: {Math.round(ev.confidence_score * 100)}%</span>
                       </div>
-                      <p className="text-nexus-text mt-1 leading-relaxed">{ev.extracted_text}</p>
+                      <p className="text-nexus-muted mt-1 leading-relaxed">{ev.extracted_text}</p>
                     </div>
                   ))}
                 </div>
               )}
 
               {resultTab === 'assumptions' && (
-                <div className="p-4 rounded-lg bg-nexus-elevated border border-nexus-border space-y-2 text-xs">
-                  <div className="font-semibold text-nexus-text">Disclosed Modeling Assumptions &amp; Missing Inputs</div>
+                <div className="space-y-2 text-xs">
+                  <div className="font-medium text-nexus-text">Disclosed Modeling Assumptions &amp; Missing Inputs</div>
                   <p className="text-nexus-muted leading-relaxed">
                     {results.final_report.epistemic_breakdown?.assumptions?.join(' ') ||
                       'Standard deterministic baseline from synthetic corporate records.'}
                   </p>
                   {(results.final_report.epistemic_breakdown?.missing_inputs?.length ?? 0) > 0 && (
                     <div className="text-[var(--status-warning)] flex items-center gap-1.5 pt-1">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                       Missing Inputs: {results.final_report.epistemic_breakdown?.missing_inputs.join(', ')}
                     </div>
                   )}

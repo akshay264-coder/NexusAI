@@ -110,28 +110,31 @@ export const ReportsPage: React.FC = () => {
         {filtered.length === 0 ? (
           <EmptyState title="No Matching Reports" description="Run an investigation to generate an executive report." />
         ) : (
-          <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-            {filtered.map((inv) => (
-              <button
-                key={inv.id}
-                type="button"
-                onClick={() => handleSelect(inv.id)}
-                className={`w-full text-left p-3 rounded-lg border transition-colors ${
-                  selected?.investigation_id === inv.id
-                    ? 'bg-[var(--accent-soft)] border-[var(--accent-soft-border)]'
-                    : 'bg-nexus-elevated border-nexus-border hover:bg-nexus-hover'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-nexus-text truncate">{inv.title}</span>
-                  <StatusBadge status={inv.status} />
-                </div>
-                <div className="text-[11px] text-nexus-muted mt-1 flex justify-between gap-2">
-                  <span className="truncate">{inv.target_entity}</span>
-                  <span className="font-mono tabular-nums">{new Date(inv.created_at).toLocaleDateString()}</span>
-                </div>
-              </button>
-            ))}
+          <div className="divide-y divide-nexus-border -mx-5 -my-2 max-h-[540px] overflow-y-auto">
+            {filtered.map((inv) => {
+              const isSelected = selected?.investigation_id === inv.id;
+              return (
+                <button
+                  key={inv.id}
+                  type="button"
+                  onClick={() => handleSelect(inv.id)}
+                  className={`w-full text-left px-4 py-3 transition-colors duration-150 ${
+                    isSelected ? 'bg-nexus-elevated' : 'hover:bg-nexus-elevated/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-xs truncate ${isSelected ? 'font-semibold text-nexus-text' : 'font-medium text-nexus-text'}`}>
+                      {inv.title}
+                    </span>
+                    <StatusBadge status={inv.status} hideIcon />
+                  </div>
+                  <div className="text-[11px] text-nexus-muted mt-1 flex justify-between gap-2">
+                    <span className="truncate">{inv.target_entity}</span>
+                    <span className="font-mono tabular-nums">{new Date(inv.created_at).toLocaleDateString()}</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </Card>
@@ -150,18 +153,18 @@ export const ReportsPage: React.FC = () => {
           >
             <div className="space-y-5 text-xs">
               <div>
-                <h4 className="font-semibold text-nexus-text mb-1.5 flex items-center gap-1.5">
-                  <FileText className="h-3.5 w-3.5 text-nexus-accent" />
+                <h4 className="font-medium text-nexus-text mb-1.5 flex items-center gap-1.5">
+                  <FileText className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} />
                   Executive Summary
                 </h4>
-                <p className="text-nexus-text leading-relaxed bg-nexus-elevated p-3.5 rounded-lg border border-nexus-border">
+                <p className="text-nexus-text leading-relaxed">
                   {selected.final_report.executive_summary}
                 </p>
               </div>
 
               {selected.final_report.epistemic_breakdown && (
-                <div className="p-3.5 rounded-lg bg-nexus-elevated border border-nexus-border space-y-1.5">
-                  <div className="font-semibold text-nexus-text">Assumptions &amp; Missing Inputs</div>
+                <div className="pt-4 border-t border-nexus-border space-y-1.5">
+                  <div className="font-medium text-nexus-text">Assumptions &amp; Missing Inputs</div>
                   <div className="text-nexus-muted leading-relaxed">
                     Assumptions:{' '}
                     {selected.final_report.epistemic_breakdown.assumptions.join(' ') || 'Standard deterministic baseline'}
@@ -174,23 +177,23 @@ export const ReportsPage: React.FC = () => {
                 </div>
               )}
 
-              <div>
-                <h4 className="font-semibold text-nexus-text mb-2 flex items-center gap-1.5">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--status-positive)]" />
+              <div className="pt-4 border-t border-nexus-border">
+                <h4 className="font-medium text-nexus-text mb-2 flex items-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--status-positive)]" strokeWidth={1.75} />
                   Prioritized Recommendations ({selected.final_report.recommendations.length})
                 </h4>
-                <div className="space-y-2">
+                <div className="divide-y divide-nexus-border">
                   {selected.final_report.recommendations.map((rec) => (
-                    <div key={rec.id} className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
+                    <div key={rec.id} className="py-3">
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="font-semibold text-nexus-text">{rec.action_title}</span>
+                        <span className="font-medium text-nexus-text">{rec.action_title}</span>
                         <div className="flex items-center gap-2 shrink-0">
                           {rec.estimated_cost_usd !== undefined && (
                             <span className="font-mono text-nexus-muted tabular-nums">
                               {formatCurrency(rec.estimated_cost_usd, true)}
                             </span>
                           )}
-                          <StatusBadge status={rec.priority} />
+                          <StatusBadge status={rec.priority} hideIcon />
                         </div>
                       </div>
                       <p className="text-nexus-muted leading-relaxed">{rec.action_details}</p>
@@ -200,15 +203,15 @@ export const ReportsPage: React.FC = () => {
               </div>
 
               {selected.evidence_references?.length > 0 && (
-                <div>
-                  <h4 className="font-semibold text-nexus-text mb-2">
+                <div className="pt-4 border-t border-nexus-border">
+                  <h4 className="font-medium text-nexus-text mb-2">
                     Verified Evidence References ({selected.evidence_references.length})
                   </h4>
-                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  <div className="divide-y divide-nexus-border max-h-48 overflow-y-auto">
                     {selected.evidence_references.map((ev, i) => (
-                      <div key={`${ev.id}-${i}`} className="p-2.5 rounded-lg bg-nexus-elevated border border-nexus-border">
-                        <div className="flex justify-between font-mono text-[11px] text-nexus-accent">
-                          <span>{ev.source_name}</span>
+                      <div key={`${ev.id}-${i}`} className="py-2.5">
+                        <div className="flex justify-between font-mono text-[11px] text-nexus-muted">
+                          <span className="text-nexus-text">{ev.source_name}</span>
                           <span className="tabular-nums">{Math.round(ev.confidence_score * 100)}%</span>
                         </div>
                         <p className="text-nexus-muted mt-1">{ev.extracted_text}</p>

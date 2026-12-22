@@ -3,7 +3,7 @@ import { Cpu, Cloud, Sparkles, RefreshCw, CheckCircle2, AlertTriangle, XCircle }
 import { CloudProviderId, LLMConfigSnapshot, LLMConfigUpdatePayload, LLMMode } from '../../types';
 import { Button, Input, Select, StatusBadge } from '../common/UI';
 
-const MODE_OPTIONS: Array<{ id: LLMMode; label: string; short: string; icon: React.ComponentType<{ className?: string }> }> = [
+const MODE_OPTIONS: Array<{ id: LLMMode; label: string; short: string; icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }> }> = [
   { id: 'demo', label: 'Demo Mode', short: 'Demo', icon: Sparkles },
   { id: 'ollama', label: 'Local (Ollama)', short: 'Ollama', icon: Cpu },
   { id: 'cloud', label: 'Cloud API', short: 'Cloud', icon: Cloud },
@@ -34,7 +34,7 @@ export const CompactLLMModeSwitcher: React.FC<CompactLLMModeSwitcherProps> = ({
 
   return (
     <div
-      className="hidden lg:inline-flex items-center rounded-lg bg-nexus-elevated border border-nexus-border p-0.5 gap-0.5"
+      className="hidden lg:inline-flex items-center rounded-md bg-nexus-elevated border border-nexus-border p-0.5 gap-0.5"
       role="group"
       aria-label="LLM runtime mode switcher"
       title={config?.details || 'Select LLM runtime mode'}
@@ -58,9 +58,9 @@ export const CompactLLMModeSwitcher: React.FC<CompactLLMModeSwitcherProps> = ({
               if (!active) onChangeMode(opt.id);
               else if (onOpenSettings) onOpenSettings();
             }}
-            className={`px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 ${
+            className={`px-2 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors duration-150 disabled:opacity-55 ${
               active
-                ? 'bg-nexus-surface text-nexus-text shadow-sm border border-nexus-border'
+                ? 'bg-nexus-surface text-nexus-text border border-nexus-border'
                 : 'text-nexus-muted hover:text-nexus-text border border-transparent'
             }`}
             aria-pressed={active}
@@ -77,7 +77,7 @@ export const CompactLLMModeSwitcher: React.FC<CompactLLMModeSwitcherProps> = ({
             }
           >
             <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
-            <Icon className="h-3 w-3 shrink-0" />
+            <Icon className="h-3 w-3 shrink-0" strokeWidth={1.75} />
             <span>{opt.short}</span>
           </button>
         );
@@ -116,9 +116,9 @@ export const FullLLMConfigPanel: React.FC<FullLLMConfigPanelProps> = ({
   const cloudModels = Array.from(new Set([...(cloudMeta?.models || []), config.cloud_model]));
 
   return (
-    <div className="space-y-4 text-xs">
-      {/* Mode selector cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div className="space-y-5 text-xs">
+      {/* Mode selector row */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         {MODE_OPTIONS.map((opt) => {
           const Icon = opt.icon;
           const active = config.mode === opt.id;
@@ -144,40 +144,42 @@ export const FullLLMConfigPanel: React.FC<FullLLMConfigPanelProps> = ({
               type="button"
               disabled={saving || !canEdit}
               onClick={() => onUpdate({ mode: opt.id })}
-              className={`p-3.5 rounded-lg border text-left transition-colors disabled:opacity-60 ${
+              className={`p-3 rounded-md border text-left transition-colors duration-150 disabled:opacity-55 ${
                 active
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent-soft-border)]'
-                  : 'bg-nexus-elevated border-nexus-border hover:bg-nexus-hover'
+                  ? 'bg-nexus-elevated border-nexus-borderStrong ring-1 ring-[var(--ring-focus)]/15'
+                  : 'bg-nexus-surface border-nexus-border hover:bg-nexus-elevated/60 hover:border-nexus-borderStrong'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-nexus-text">
-                  <Icon className={`h-4 w-4 ${active ? 'text-nexus-accent' : 'text-nexus-muted'}`} />
+                <span className="inline-flex items-center gap-1.5 font-medium text-nexus-text">
+                  <Icon className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />
                   {opt.label}
                 </span>
                 {status === 'healthy' || status === 'configured' ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-positive)] shrink-0" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-positive)] shrink-0" strokeWidth={1.75} />
                 ) : status === 'unreachable' ? (
-                  <XCircle className="h-3.5 w-3.5 text-[var(--status-critical)] shrink-0" />
+                  <XCircle className="h-3.5 w-3.5 text-[var(--status-critical)] shrink-0" strokeWidth={1.75} />
                 ) : (
-                  <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-warning)] shrink-0" />
+                  <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-warning)] shrink-0" strokeWidth={1.75} />
                 )}
               </div>
               <div className="mt-1.5 flex items-center justify-between text-[11px] text-nexus-muted">
                 <span>{statusLabel}</span>
-                {active && <span className="font-mono text-nexus-accent uppercase text-[10px]">Active</span>}
+                {active && (
+                  <span className="font-mono text-nexus-text uppercase text-[10px] font-medium">Active</span>
+                )}
               </div>
             </button>
           );
         })}
       </div>
 
-      {/* Active summary bar */}
-      <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border flex flex-wrap items-center justify-between gap-2">
+      {/* Active summary row (hairline separated, no nested card box) */}
+      <div className="py-3.5 border-y border-nexus-border flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5 min-w-0">
           <div className="text-nexus-text font-medium">
             Effective Runtime:{' '}
-            <span className="font-mono text-nexus-accent">
+            <span className="font-mono text-nexus-text">
               {config.effective_provider} / {config.effective_model}
             </span>
           </div>
@@ -185,6 +187,7 @@ export const FullLLMConfigPanel: React.FC<FullLLMConfigPanelProps> = ({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <StatusBadge
+            hideIcon
             status={
               config.status === 'healthy'
                 ? 'HEALTHY'
@@ -196,18 +199,18 @@ export const FullLLMConfigPanel: React.FC<FullLLMConfigPanelProps> = ({
             }
           />
           <Button variant="secondary" size="sm" onClick={onRefresh} disabled={saving}>
-            <RefreshCw className="h-3 w-3" /> Probe
+            <RefreshCw className="h-3 w-3" strokeWidth={1.75} /> Probe
           </Button>
         </div>
       </div>
 
-      {/* Ollama Config */}
-      <div className="p-3.5 rounded-lg bg-nexus-elevated border border-nexus-border space-y-3">
+      {/* Ollama Config section */}
+      <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-nexus-text inline-flex items-center gap-1.5">
-            <Cpu className="h-3.5 w-3.5 text-nexus-accent" /> Local Ollama Settings
+            <Cpu className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} /> Local Ollama Settings
           </span>
-          <span className="font-mono text-[10px] text-nexus-muted">
+          <span className="font-mono text-[10px] text-nexus-muted tabular-nums">
             {config.providers.ollama.models.length > 0
               ? `${config.providers.ollama.models.length} installed`
               : config.providers.ollama.reachable
@@ -261,10 +264,10 @@ export const FullLLMConfigPanel: React.FC<FullLLMConfigPanelProps> = ({
         </div>
       </div>
 
-      {/* Cloud Config */}
-      <div className="p-3.5 rounded-lg bg-nexus-elevated border border-nexus-border space-y-3">
+      {/* Cloud Config section */}
+      <div className="pt-4 border-t border-nexus-border space-y-3">
         <div className="font-semibold text-nexus-text inline-flex items-center gap-1.5">
-          <Cloud className="h-3.5 w-3.5 text-nexus-accent" /> Cloud Provider Configuration
+          <Cloud className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} /> Cloud Provider Configuration
         </div>
         <div className="flex flex-wrap gap-1.5">
           {Object.values(config.providers.cloud.providers).map((cp) => (
@@ -273,7 +276,7 @@ export const FullLLMConfigPanel: React.FC<FullLLMConfigPanelProps> = ({
               className={`px-2 py-0.5 rounded border text-[10px] font-mono inline-flex items-center gap-1 ${
                 cp.configured
                   ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive-border)] text-[var(--status-positive)]'
-                  : 'bg-nexus-surface border-nexus-border text-nexus-muted'
+                  : 'bg-nexus-elevated border-nexus-border text-nexus-muted'
               }`}
             >
               {cp.label}: {cp.configured ? 'Key Set' : `Missing ${cp.env_var}`}
@@ -298,7 +301,7 @@ export const FullLLMConfigPanel: React.FC<FullLLMConfigPanelProps> = ({
             >
               {Object.values(config.providers.cloud.providers).map((cp) => (
                 <option key={cp.provider} value={cp.provider}>
-                  {cp.label} {cp.configured ? '✓' : '(key missing)'}
+                  {cp.label} {cp.configured ? '(configured)' : '(key missing)'}
                 </option>
               ))}
             </Select>
@@ -332,10 +335,10 @@ export const FullLLMConfigPanel: React.FC<FullLLMConfigPanelProps> = ({
       </div>
 
       {/* Fallback Toggle */}
-      <label className="flex items-center justify-between gap-3 p-3 rounded-lg bg-nexus-elevated border border-nexus-border cursor-pointer">
+      <label className="pt-4 border-t border-nexus-border flex items-center justify-between gap-4 cursor-pointer">
         <div>
           <div className="font-medium text-nexus-text">Allow Automatic Fallback to Demo Mode</div>
-          <div className="text-[11px] text-nexus-muted">
+          <div className="text-[11px] text-nexus-muted mt-0.5">
             When disabled (recommended for live verification), unreachable Ollama or missing cloud keys return explicit errors instead of falling back.
           </div>
         </div>
@@ -344,7 +347,7 @@ export const FullLLMConfigPanel: React.FC<FullLLMConfigPanelProps> = ({
           checked={config.allow_fallback}
           disabled={saving || !canEdit}
           onChange={(e) => onUpdate({ allow_fallback: e.target.checked })}
-          className="h-4 w-4 accent-[var(--accent-primary)] shrink-0"
+          className="h-4 w-4 rounded border-nexus-border shrink-0"
         />
       </label>
 

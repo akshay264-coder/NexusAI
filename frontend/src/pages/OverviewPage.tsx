@@ -113,19 +113,18 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
         <strong>{financial?.entity_name || 'Apex Global Technologies'}</strong> ({financial?.period || '2024-Q4'}).
       </AlertBanner>
 
-      {/* Executive Header Card */}
+      {/* Executive Header Strip */}
       <div
-        style={{ boxShadow: 'var(--shadow-card)' }}
-        className="rounded-xl bg-nexus-surface border border-nexus-border p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+        className="rounded-lg bg-nexus-surface border border-nexus-border px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
       >
-        <div className="space-y-1.5 min-w-0">
-          <div className="text-[11px] font-mono text-nexus-accent uppercase tracking-wider font-semibold">
-            {financial?.entity_name || 'Enterprise Workspace'} &bull; {financial?.period || 'Current Period'}
+        <div className="space-y-1 min-w-0">
+          <div className="text-[11px] font-mono text-nexus-muted uppercase tracking-wider">
+            {financial?.entity_name || 'Enterprise Workspace'} &middot; {financial?.period || 'Current Period'}
           </div>
-          <h2 className="text-lg sm:text-xl font-bold text-nexus-text tracking-tight">
+          <h2 className="text-lg font-semibold text-nexus-text tracking-tight">
             Cross-Domain Financial &amp; Supply Chain Command
           </h2>
-          <p className="text-xs sm:text-[13px] text-nexus-muted max-w-2xl leading-relaxed">
+          <p className="text-xs text-nexus-muted max-w-2xl leading-relaxed">
             Real-time synthesis of deterministic liquidity ratios, supplier concentration (HHI), operational buffer
             runways, and multi-hop knowledge graph exposure.
           </p>
@@ -133,62 +132,62 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button size="sm" onClick={() => onNavigate('investigations')}>
-            <Search className="h-3.5 w-3.5" />
+            <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
             New Investigation
           </Button>
           <Button variant="secondary" size="sm" onClick={() => onNavigate('graph')}>
-            <Share2 className="h-3.5 w-3.5 text-nexus-accent" />
+            <Share2 className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} />
             Explore Graph
           </Button>
           <Button variant="secondary" size="sm" onClick={() => onNavigate('scenarios')}>
-            <Sliders className="h-3.5 w-3.5 text-[var(--status-warning)]" />
+            <Sliders className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} />
             Scenario Lab
           </Button>
         </div>
       </div>
 
       {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
         <StatCard
           label="Total Suppliers"
           value={String(suppliers?.total_suppliers ?? 0)}
           detail={`HHI: ${formatNumber(suppliers?.herfindahl_hirschman_index, 0)}`}
           badge={suppliers?.hhi_market_concentration}
-          icon={<Factory className="h-4 w-4 text-nexus-accent" />}
+          icon={<Factory className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
         />
         <StatCard
           label="High-Risk Suppliers"
           value={String(highRiskSuppliers)}
           detail={`${suppliers?.single_source_count ?? 0} single-source vendors`}
           badge={highRiskSuppliers > 0 ? 'HIGH' : 'LOW'}
-          icon={<ShieldAlert className="h-4 w-4 text-[var(--status-warning)]" />}
+          icon={<ShieldAlert className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
         />
         <StatCard
           label="Min Inventory Buffer"
           value={`${formatNumber(operational?.minimum_days_of_supply, 1)}d`}
           detail={operational?.critical_bottleneck_part || 'No bottleneck'}
           badge={operational && operational.minimum_days_of_supply < 20 ? 'CRITICAL' : 'MODERATE'}
-          icon={<Cpu className="h-4 w-4 text-nexus-accent" />}
+          icon={<Cpu className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
         />
         <StatCard
           label="Scenario Exposure"
           value={formatCurrency(propagation?.total_financial_exposure_usd, true)}
           detail={propagation?.origin_supplier_name || '45d Tier-1 halt'}
           badge="ELEVATED"
-          icon={<DollarSign className="h-4 w-4 text-[var(--status-critical)]" />}
+          icon={<DollarSign className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
         />
         <StatCard
           label="Financial Risk Score"
           value={`${formatNumber(financial?.composite_financial_risk_score, 1)}`}
           detail={`Current Ratio: ${formatNumber(financial?.liquidity.current_ratio.value)}x`}
           badge={financial?.risk_level}
-          icon={<DollarSign className="h-4 w-4 text-[var(--status-positive)]" />}
+          icon={<DollarSign className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
         />
         <StatCard
           label="Investigations"
           value={String(investigations.length)}
           detail={`${investigations.filter((i) => i.status === 'COMPLETED').length} completed`}
-          icon={<Search className="h-4 w-4 text-nexus-muted" />}
+          icon={<Search className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
         />
       </div>
 
@@ -284,23 +283,23 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
         {!propagation || propagation.propagation_chain.length === 0 ? (
           <EmptyState title="No Propagation Path" description="Run a propagation trace from the Knowledge Graph." />
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-2.5">
             {propagation.propagation_chain.map((hop) => (
               <div
                 key={`${hop.hop_order}-${hop.entity_id}`}
-                className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border flex flex-col justify-between gap-2 min-w-0"
+                className="p-3 rounded-md bg-nexus-elevated/70 border border-nexus-border flex flex-col justify-between gap-2 min-w-0"
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-mono font-semibold text-nexus-accent uppercase truncate">
+                  <span className="text-[10px] font-mono font-medium text-nexus-muted uppercase truncate">
                     {hop.domain}
                   </span>
                   <ProvenanceBadge type={hop.provenance_type} />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-nexus-text truncate" title={hop.entity_name}>
+                  <div className="text-xs font-medium text-nexus-text truncate" title={hop.entity_name}>
                     {hop.entity_name}
                   </div>
-                  <div className="text-[11px] text-[var(--status-warning)] font-mono font-semibold mt-1 tabular-nums">
+                  <div className="text-[11px] text-[var(--status-warning)] font-mono font-medium mt-1 tabular-nums">
                     {hop.quantitative_delta}
                   </div>
                 </div>

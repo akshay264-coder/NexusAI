@@ -147,8 +147,8 @@ export const OperationsPage: React.FC = () => {
                   <tr
                     key={p.part_id}
                     onClick={() => inspectPart(p.part_id)}
-                    className={`cursor-pointer transition-colors ${
-                      selectedPartId === p.part_id ? 'bg-[var(--accent-soft)]' : 'hover:bg-nexus-hover'
+                    className={`cursor-pointer transition-colors duration-150 ${
+                      selectedPartId === p.part_id ? 'bg-nexus-elevated' : 'hover:bg-nexus-elevated/60'
                     }`}
                   >
                     <td className="py-2.5 px-3">
@@ -193,24 +193,24 @@ export const OperationsPage: React.FC = () => {
           ) : (
             <div className="space-y-4 text-xs">
               {selectedRaw && (
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-                    <div className="text-nexus-muted">On-Hand Stock</div>
-                    <div className="text-sm font-bold text-nexus-text mt-0.5 tabular-nums">
+                <div className="grid grid-cols-2 gap-3 pb-3 border-b border-nexus-border">
+                  <div>
+                    <div className="text-[11px] text-nexus-muted">On-Hand Stock</div>
+                    <div className="text-sm font-semibold text-nexus-text mt-0.5 tabular-nums">
                       {formatNumber(selectedRaw.current_stock_units, 0)} units
                     </div>
                   </div>
-                  <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border">
-                    <div className="text-nexus-muted">Daily Burn</div>
-                    <div className="text-sm font-bold text-nexus-text mt-0.5 tabular-nums">
+                  <div>
+                    <div className="text-[11px] text-nexus-muted">Daily Burn</div>
+                    <div className="text-sm font-semibold text-nexus-text mt-0.5 tabular-nums">
                       {formatNumber(selectedRaw.daily_consumption_units, 0)} / day
                     </div>
                   </div>
                 </div>
               )}
 
-              <div className="p-3 rounded-lg bg-nexus-elevated border border-nexus-border space-y-1">
-                <div className="font-semibold text-nexus-text">Risk Indicator Interpretation</div>
+              <div className="pb-3 border-b border-nexus-border space-y-1">
+                <div className="font-medium text-nexus-text">Risk Indicator Interpretation</div>
                 <p className="text-nexus-muted leading-relaxed">
                   {selectedPart.lead_time_exposure_days > 0
                     ? `Reorder lead time exceeds current ${selectedPart.days_of_supply}d buffer by ${selectedPart.lead_time_exposure_days} days. An immediate order faces a stockout window before replenishment arrives.`
@@ -219,15 +219,15 @@ export const OperationsPage: React.FC = () => {
               </div>
 
               <div>
-                <div className="text-nexus-muted font-semibold mb-1.5">Connected Graph Nodes</div>
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                <div className="text-nexus-muted font-medium mb-1.5">Connected Graph Nodes</div>
+                <div className="divide-y divide-nexus-border max-h-48 overflow-y-auto">
                   {(partTrace?.reachable_nodes ?? []).map((n) => (
                     <div
                       key={n.id}
-                      className="p-2 rounded-lg bg-nexus-elevated border border-nexus-border flex items-center justify-between gap-2"
+                      className="py-2 flex items-center justify-between gap-2"
                     >
                       <span className="text-nexus-text truncate font-medium">{n.name}</span>
-                      <span className="text-[10px] font-mono text-nexus-accent shrink-0">{n.node_type}</span>
+                      <span className="text-[10px] font-mono text-nexus-muted shrink-0">{n.node_type}</span>
                     </div>
                   ))}
                 </div>

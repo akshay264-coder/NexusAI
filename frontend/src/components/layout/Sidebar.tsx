@@ -29,7 +29,7 @@ export interface NavItemConfig {
   label: string;
   group: 'OVERVIEW' | 'INTELLIGENCE' | 'ANALYSIS' | 'MANAGEMENT';
   description: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }>;
 }
 
 export const NAV_GROUPS: Array<{
@@ -189,7 +189,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {mobileOpen && (
         <div
-          className="fixed inset-0 bg-black/50 backdrop-blur-[1px] z-30 lg:hidden"
+          className="fixed inset-0 bg-black/40 z-30 lg:hidden"
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />
@@ -197,22 +197,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <aside
         aria-label="Primary navigation"
-        className={`fixed left-0 top-0 h-screen bg-nexus-surface border-r border-nexus-border flex flex-col z-40 transition-all duration-200 select-none ${
-          collapsed ? 'w-20' : 'w-64'
+        className={`fixed left-0 top-0 h-screen bg-nexus-surface border-r border-nexus-border flex flex-col z-40 transition-all duration-150 select-none ${
+          collapsed ? 'w-16' : 'w-[240px]'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Brand Header */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-nexus-border shrink-0">
-          <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="h-9 w-9 shrink-0 rounded-lg bg-nexus-accent flex items-center justify-center shadow-sm">
-              <ShieldCheck className="h-5 w-5 text-white" aria-hidden="true" />
+        <div className="h-[52px] flex items-center justify-between px-3.5 border-b border-nexus-border shrink-0">
+          <div className="flex items-center gap-2 overflow-hidden">
+            <div className="h-7 w-7 shrink-0 rounded-md bg-nexus-btnPrimary flex items-center justify-center">
+              <ShieldCheck className="h-4 w-4 text-nexus-btnPrimaryText" strokeWidth={1.75} aria-hidden="true" />
             </div>
             {!collapsed && (
-              <div className="min-w-0">
-                <span className="font-bold text-[15px] tracking-tight text-nexus-text block truncate">
+              <div className="min-w-0 leading-none">
+                <span className="font-semibold text-[13px] tracking-tight text-nexus-text block truncate">
                   NexusAI
                 </span>
-                <span className="block text-[10px] text-nexus-accent font-mono tracking-widest uppercase truncate">
+                <span className="block text-[10px] text-nexus-muted mt-0.5 truncate">
                   Risk Intelligence
                 </span>
               </div>
@@ -221,28 +221,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="p-1.5 rounded-lg text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover lg:hidden"
+            className="p-1 rounded-md text-nexus-muted hover:text-nexus-text hover:bg-nexus-elevated lg:hidden transition-colors duration-150"
             aria-label="Close navigation menu"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className="hidden lg:inline-flex p-1.5 rounded-lg text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover"
+            className="hidden lg:inline-flex p-1 rounded-md text-nexus-muted hover:text-nexus-text hover:bg-nexus-elevated transition-colors duration-150"
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+            {collapsed ? (
+              <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
+            )}
           </button>
         </div>
 
         {/* Grouped Navigation List */}
-        <nav className="flex-1 py-3 px-2.5 space-y-4 overflow-y-auto">
+        <nav className="flex-1 py-3 px-2 space-y-4 overflow-y-auto">
           {NAV_GROUPS.map((group) => (
-            <div key={group.key} className="space-y-1">
+            <div key={group.key} className="space-y-0.5">
               {!collapsed && (
-                <div className="px-2.5 pb-1 text-[10px] font-semibold tracking-widest text-nexus-muted uppercase">
+                <div className="px-2.5 pb-1 text-[10px] font-medium tracking-wider text-nexus-muted uppercase">
                   {group.label}
                 </div>
               )}
@@ -256,13 +260,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={() => handleSelect(item.id)}
                     title={collapsed ? item.label : undefined}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors border ${
+                    className={`relative w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors duration-150 ${
                       isActive
-                        ? 'bg-[var(--accent-soft)] text-nexus-accent border-[var(--accent-soft-border)]'
-                        : 'text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover border-transparent'
+                        ? 'bg-nexus-elevated text-nexus-text font-medium'
+                        : 'text-nexus-muted hover:text-nexus-text hover:bg-nexus-elevated/70 font-normal'
                     }`}
                   >
-                    <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-nexus-accent' : 'text-nexus-muted'}`} />
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-nexus-accent"
+                      />
+                    )}
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${isActive ? 'text-nexus-text' : 'text-nexus-muted'}`}
+                      strokeWidth={1.75}
+                    />
                     {!collapsed && <span className="truncate">{item.label}</span>}
                   </button>
                 );
@@ -271,20 +284,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ))}
         </nav>
 
-        {/* Sidebar Utilities: Theme + User Profile + Runtime Mode */}
-        <div className="p-2.5 border-t border-nexus-border bg-nexus-elevated space-y-2 shrink-0">
+        {/* Sidebar Utilities: Theme + Runtime Status + User Profile */}
+        <div className="p-2.5 border-t border-nexus-border space-y-1.5 shrink-0">
           <button
             type="button"
             onClick={toggleTheme}
             title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
-            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-nexus-text hover:bg-nexus-hover border border-nexus-border transition-colors"
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs text-nexus-muted hover:text-nexus-text hover:bg-nexus-elevated transition-colors duration-150"
             aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
           >
             <span className="flex items-center gap-2 truncate">
               {theme === 'light' ? (
-                <Moon className="h-3.5 w-3.5 text-nexus-muted shrink-0" />
+                <Moon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               ) : (
-                <Sun className="h-3.5 w-3.5 text-[var(--status-warning)] shrink-0" />
+                <Sun className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               )}
               {!collapsed && <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>}
             </span>
@@ -294,10 +307,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
 
           {!collapsed && (
-            <div className="flex items-center justify-between px-2 py-1 text-[11px] text-nexus-muted">
+            <div className="flex items-center justify-between px-2.5 py-1 text-[11px] text-nexus-muted">
               <span className="flex items-center gap-1.5 truncate">
                 <span
-                  className={`h-2 w-2 rounded-full shrink-0 ${
+                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                     backendOnline
                       ? demoMode
                         ? 'bg-[var(--status-warning)]'
@@ -309,25 +322,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {!backendOnline ? 'API Offline' : demoMode ? 'Demo Mode' : 'Live Mode'}
                 </span>
               </span>
-              <span className="font-mono text-[10px]">v1.0</span>
+              <span className="font-mono text-[10px] tabular-nums">v1.0</span>
             </div>
           )}
 
           {!collapsed && (
             user && onLogout ? (
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-nexus-surface border border-nexus-border text-[11px]">
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-nexus-elevated border border-nexus-border text-[11px]">
                 <div className="min-w-0">
                   <div className="font-medium text-nexus-text truncate">{user.full_name}</div>
-                  <div className="text-[10px] font-mono text-nexus-accent">{user.role}</div>
+                  <div className="text-[10px] font-mono text-nexus-muted">{user.role}</div>
                 </div>
                 <button
                   type="button"
                   onClick={onLogout}
                   title="Log out"
                   aria-label="Log out from sidebar"
-                  className="p-1.5 rounded text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover shrink-0"
+                  className="p-1 rounded text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover shrink-0 transition-colors duration-150"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
+                  <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
               </div>
             ) : (
@@ -335,9 +348,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAuth}
-                  className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-nexus-accent hover:bg-nexus-accentHover text-white text-xs font-medium transition-colors"
+                  className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-nexus-btnPrimary hover:bg-nexus-btnPrimaryHover text-nexus-btnPrimaryText text-xs font-medium transition-colors duration-150"
                 >
-                  <LogIn className="h-3.5 w-3.5" />
+                  <LogIn className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>Sign In / Setup</span>
                 </button>
               )

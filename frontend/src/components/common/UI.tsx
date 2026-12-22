@@ -45,16 +45,16 @@ export const Button: React.FC<
   }
 > = ({ variant = 'primary', size = 'md', loading = false, className = '', children, disabled, type = 'button', ...rest }) => {
   const base =
-    'inline-flex items-center justify-center gap-1.5 font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap';
+    'inline-flex items-center justify-center gap-1.5 font-medium rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)] focus-visible:ring-offset-1 focus-visible:ring-offset-nexus-surface disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap';
   const sizes: Record<ButtonSize, string> = {
-    sm: 'px-3 py-1.5 text-xs',
-    md: 'px-4 py-2 text-xs sm:text-sm',
+    sm: 'px-2.5 py-1.5 text-xs',
+    md: 'px-3.5 py-2 text-xs sm:text-[13px]',
   };
   const variants: Record<ButtonVariant, string> = {
-    primary: 'bg-nexus-accent hover:bg-nexus-accentHover text-white shadow-sm',
+    primary: 'bg-nexus-btnPrimary hover:bg-nexus-btnPrimaryHover text-nexus-btnPrimaryText',
     secondary:
-      'bg-nexus-elevated hover:bg-nexus-hover text-nexus-text border border-nexus-border',
-    ghost: 'bg-transparent hover:bg-nexus-hover text-nexus-muted hover:text-nexus-text',
+      'bg-nexus-surface hover:bg-nexus-elevated text-nexus-text border border-nexus-border hover:border-nexus-borderStrong',
+    ghost: 'bg-transparent hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text',
     danger: 'bg-[var(--status-critical)] hover:opacity-90 text-white',
   };
   return (
@@ -72,14 +72,14 @@ export const Button: React.FC<
 
 export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({ className = '', ...rest }) => (
   <input
-    className={`w-full rounded-lg bg-nexus-elevated border border-nexus-border px-3 py-2 text-xs sm:text-sm text-nexus-text placeholder:text-nexus-muted focus:border-nexus-accent focus:outline-none transition-colors ${className}`}
+    className={`w-full rounded-md bg-nexus-surface border border-nexus-border px-3 py-1.5 text-xs sm:text-[13px] text-nexus-text placeholder:text-nexus-muted focus:border-nexus-borderStrong focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)] transition-colors duration-150 ${className}`}
     {...rest}
   />
 );
 
 export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = ({ className = '', children, ...rest }) => (
   <select
-    className={`w-full rounded-lg bg-nexus-elevated border border-nexus-border px-3 py-2 text-xs sm:text-sm text-nexus-text focus:border-nexus-accent focus:outline-none transition-colors ${className}`}
+    className={`w-full rounded-md bg-nexus-surface border border-nexus-border px-3 py-1.5 text-xs sm:text-[13px] text-nexus-text focus:border-nexus-borderStrong focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)] transition-colors duration-150 ${className}`}
     {...rest}
   >
     {children}
@@ -91,7 +91,7 @@ export const Tabs: React.FC<{
   activeId: string;
   onChange: (id: string) => void;
 }> = ({ items, activeId, onChange }) => (
-  <div role="tablist" className="inline-flex flex-wrap gap-1 p-1 rounded-lg bg-nexus-elevated border border-nexus-border">
+  <div role="tablist" className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-md bg-nexus-elevated border border-nexus-border">
     {items.map((item) => {
       const active = item.id === activeId;
       return (
@@ -101,15 +101,15 @@ export const Tabs: React.FC<{
           role="tab"
           aria-selected={active}
           onClick={() => onChange(item.id)}
-          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1.5 ${
+          className={`px-2.5 py-1 rounded text-xs font-medium transition-colors duration-150 inline-flex items-center gap-1.5 ${
             active
-              ? 'bg-nexus-surface text-nexus-text border border-nexus-border shadow-sm'
+              ? 'bg-nexus-surface text-nexus-text border border-nexus-border'
               : 'text-nexus-muted hover:text-nexus-text border border-transparent'
           }`}
         >
           <span>{item.label}</span>
           {item.count !== undefined && (
-            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-nexus-hover text-nexus-muted">
+            <span className="px-1.5 rounded text-[10px] font-mono tabular-nums bg-nexus-elevated text-nexus-muted">
               {item.count}
             </span>
           )}
@@ -129,19 +129,18 @@ export const Card: React.FC<{
   action?: React.ReactNode;
 }> = ({ children, className = '', title, subtitle, action }) => (
   <section
-    style={{ boxShadow: 'var(--shadow-card)' }}
-    className={`rounded-xl bg-nexus-surface border border-nexus-border p-5 ${className}`}
+    className={`rounded-lg bg-nexus-surface border border-nexus-border ${className}`}
   >
     {(title || action) && (
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5 border-b border-nexus-border">
         <div className="min-w-0">
-          {title && <h3 className="text-sm font-semibold text-nexus-text tracking-tight">{title}</h3>}
+          {title && <h3 className="text-[13px] font-semibold text-nexus-text tracking-tight">{title}</h3>}
           {subtitle && <p className="text-xs text-nexus-muted mt-0.5 leading-relaxed">{subtitle}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
     )}
-    {children}
+    <div className="p-5">{children}</div>
   </section>
 );
 
@@ -152,7 +151,7 @@ export const StatusBadge: React.FC<{
 }> = ({ status, className = '', hideIcon = false }) => {
   const norm = status.toUpperCase();
   let tone = 'bg-nexus-elevated text-nexus-muted border-nexus-border';
-  let Icon: React.ComponentType<{ className?: string }> | null = Clock;
+  let Icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }> | null = Clock;
 
   if (
     ['HEALTHY', 'SAFE', 'LOW', 'COMPLETED', 'PASSED', 'VERIFIED', 'ADEQUATE', 'PROCESSED', 'UNCONCENTRATED'].some((k) =>
@@ -175,15 +174,15 @@ export const StatusBadge: React.FC<{
       'bg-[var(--status-critical-bg)] text-[var(--status-critical)] border-[var(--status-critical-border)]';
     Icon = AlertOctagon;
   } else if (['CREATED', 'PENDING', 'LIVE'].some((k) => norm.includes(k))) {
-    tone = 'bg-[var(--accent-soft)] text-nexus-accent border-[var(--accent-soft-border)]';
+    tone = 'bg-nexus-elevated text-nexus-text border-nexus-borderStrong';
     Icon = Clock;
   }
 
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border whitespace-nowrap ${tone} ${className}`}
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium border whitespace-nowrap ${tone} ${className}`}
     >
-      {!hideIcon && Icon && <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />}
+      {!hideIcon && Icon && <Icon className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />}
       <span>{status}</span>
     </span>
   );
@@ -193,7 +192,7 @@ export const ProvenanceBadge: React.FC<{ type?: ProvenanceType | string }> = ({ 
   const styles: Record<string, string> = {
     SOURCE_SUPPORTED:
       'bg-[var(--status-positive-bg)] text-[var(--status-positive)] border-[var(--status-positive-border)]',
-    CALCULATED: 'bg-[var(--accent-soft)] text-nexus-accent border-[var(--accent-soft-border)]',
+    CALCULATED: 'bg-nexus-elevated text-nexus-text border-nexus-borderStrong',
     INFERRED:
       'bg-[var(--status-warning-bg)] text-[var(--status-warning)] border-[var(--status-warning-border)] border-dashed',
     ASSUMED:
@@ -201,7 +200,7 @@ export const ProvenanceBadge: React.FC<{ type?: ProvenanceType | string }> = ({ 
   };
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono border whitespace-nowrap ${
+      className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono border whitespace-nowrap ${
         styles[type] || styles.CALCULATED
       }`}
     >
@@ -218,18 +217,17 @@ export const StatCard: React.FC<{
   icon?: React.ReactNode;
 }> = ({ label, value, detail, badge, icon }) => (
   <div
-    style={{ boxShadow: 'var(--shadow-card)' }}
-    className="p-4 rounded-xl bg-nexus-surface border border-nexus-border hover:border-nexus-borderStrong transition-colors flex flex-col justify-between gap-2 min-w-0"
+    className="p-4 rounded-lg bg-nexus-surface border border-nexus-border hover:border-nexus-borderStrong transition-colors duration-150 flex flex-col justify-between gap-2 min-w-0"
   >
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] text-nexus-muted uppercase tracking-wider font-semibold truncate">{label}</span>
-      {icon && <span className="shrink-0">{icon}</span>}
+      <span className="text-[11px] text-nexus-muted font-medium truncate">{label}</span>
+      {icon && <span className="shrink-0 text-nexus-muted">{icon}</span>}
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-2xl font-bold text-nexus-text tabular-nums tracking-tight">{value}</span>
-      {badge && <StatusBadge status={badge} />}
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <span className="text-[22px] leading-none font-semibold text-nexus-text tabular-nums tracking-tight">{value}</span>
+      {badge && <StatusBadge status={badge} hideIcon />}
     </div>
-    {detail && <p className="text-xs text-nexus-muted truncate">{detail}</p>}
+    {detail && <p className="text-[11px] text-nexus-muted truncate">{detail}</p>}
   </div>
 );
 
@@ -244,7 +242,7 @@ export const ResponsiveTable: React.FC<{
     tabIndex={0}
     role="region"
     aria-label={caption}
-    className={`table-scroll-region rounded-lg border border-nexus-border ${className}`}
+    className={`table-scroll-region rounded-md border border-nexus-border ${className}`}
   >
     <table className="w-full text-left text-xs border-collapse">{children}</table>
   </div>
@@ -258,7 +256,7 @@ export const AlertBanner: React.FC<{
   children: React.ReactNode;
 }> = ({ tone = 'info', title, children }) => {
   const toneStyles = {
-    info: 'bg-[var(--accent-soft)] border-[var(--accent-soft-border)] text-nexus-text',
+    info: 'bg-nexus-elevated border-nexus-border text-nexus-text',
     warning: 'bg-[var(--status-warning-bg)] border-[var(--status-warning-border)] text-nexus-text',
     critical: 'bg-[var(--status-critical-bg)] border-[var(--status-critical-border)] text-nexus-text',
   };
@@ -268,11 +266,11 @@ export const AlertBanner: React.FC<{
       ? 'text-[var(--status-critical)]'
       : tone === 'warning'
       ? 'text-[var(--status-warning)]'
-      : 'text-nexus-accent';
+      : 'text-nexus-muted';
 
   return (
-    <div className={`rounded-xl border px-4 py-3 text-xs flex items-start gap-2.5 ${toneStyles[tone]}`}>
-      <Icon className={`h-4 w-4 shrink-0 mt-0.5 ${iconColor}`} aria-hidden="true" />
+    <div className={`rounded-md border px-3.5 py-2.5 text-xs flex items-start gap-2.5 ${toneStyles[tone]}`}>
+      <Icon className={`h-4 w-4 shrink-0 mt-0.5 ${iconColor}`} strokeWidth={1.75} aria-hidden="true" />
       <div className="min-w-0 leading-relaxed">
         {title && <strong className="font-semibold mr-1.5">{title}</strong>}
         {children}
@@ -282,34 +280,34 @@ export const AlertBanner: React.FC<{
 };
 
 export const SkeletonBlock: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div className={`animate-pulse rounded-lg bg-nexus-elevated border border-nexus-border ${className}`} aria-hidden="true" />
+  <div className={`animate-pulse rounded-md bg-nexus-elevated border border-nexus-border ${className}`} aria-hidden="true" />
 );
 
 export const OverviewSkeleton: React.FC = () => (
-  <div className="space-y-6 max-w-7xl mx-auto" role="status" aria-label="Loading overview workspace">
-    <SkeletonBlock className="h-24 w-full rounded-xl" />
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+  <div className="space-y-5 max-w-7xl mx-auto" role="status" aria-label="Loading overview workspace">
+    <SkeletonBlock className="h-20 w-full rounded-lg" />
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
       {Array.from({ length: 6 }).map((_, i) => (
-        <SkeletonBlock key={i} className="h-28 w-full rounded-xl" />
+        <SkeletonBlock key={i} className="h-24 w-full rounded-lg" />
       ))}
     </div>
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <SkeletonBlock className="h-72 w-full rounded-xl" />
-      <SkeletonBlock className="h-72 w-full rounded-xl" />
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <SkeletonBlock className="h-72 w-full rounded-lg" />
+      <SkeletonBlock className="h-72 w-full rounded-lg" />
     </div>
   </div>
 );
 
 export const PageSkeleton: React.FC<{ message?: string }> = ({ message = 'Loading intelligence data...' }) => (
-  <div className="space-y-5 max-w-7xl mx-auto" role="status" aria-label={message}>
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+  <div className="space-y-4 max-w-7xl mx-auto" role="status" aria-label={message}>
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
       {Array.from({ length: 4 }).map((_, i) => (
-        <SkeletonBlock key={i} className="h-24 w-full rounded-xl" />
+        <SkeletonBlock key={i} className="h-24 w-full rounded-lg" />
       ))}
     </div>
-    <SkeletonBlock className="h-64 w-full rounded-xl" />
+    <SkeletonBlock className="h-64 w-full rounded-lg" />
     <div className="flex items-center gap-2 text-xs text-nexus-muted">
-      <Loader2 className="h-3.5 w-3.5 animate-spin text-nexus-accent" />
+      <Loader2 className="h-3.5 w-3.5 animate-spin text-nexus-muted" />
       <span>{message}</span>
     </div>
   </div>
@@ -322,10 +320,10 @@ export const LoadingState: React.FC<{ message?: string }> = ({ message = 'Loadin
 export const ErrorBanner: React.FC<{ message: string; onRetry?: () => void }> = ({ message, onRetry }) => (
   <div
     role="alert"
-    className="rounded-xl bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] p-4 flex flex-wrap items-center justify-between gap-3 text-nexus-text"
+    className="rounded-md bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-nexus-text"
   >
-    <div className="flex items-center gap-2.5 text-xs sm:text-sm">
-      <AlertOctagon className="h-4 w-4 text-[var(--status-critical)] shrink-0" aria-hidden="true" />
+    <div className="flex items-center gap-2 text-xs">
+      <AlertOctagon className="h-4 w-4 text-[var(--status-critical)] shrink-0" strokeWidth={1.75} aria-hidden="true" />
       <span>{message}</span>
     </div>
     {onRetry && (
@@ -341,9 +339,9 @@ export const EmptyState: React.FC<{ title: string; description: string; action?:
   description,
   action,
 }) => (
-  <div className="rounded-xl bg-nexus-surface border border-nexus-border p-10 text-center flex flex-col items-center gap-2">
-    <Inbox className="h-8 w-8 text-nexus-muted" aria-hidden="true" />
-    <h4 className="text-sm font-semibold text-nexus-text">{title}</h4>
+  <div className="rounded-lg bg-nexus-surface border border-nexus-border p-8 text-center flex flex-col items-center gap-1.5">
+    <Inbox className="h-5 w-5 text-nexus-muted mb-1" strokeWidth={1.75} aria-hidden="true" />
+    <h4 className="text-[13px] font-semibold text-nexus-text">{title}</h4>
     <p className="text-xs text-nexus-muted max-w-md leading-relaxed">{description}</p>
     {action && <div className="mt-3">{action}</div>}
   </div>
@@ -385,7 +383,8 @@ export const ConfirmDialog: React.FC<{
         onCancel();
       }}
       aria-labelledby="confirm-dialog-title"
-      className="rounded-xl bg-nexus-surface border border-nexus-border text-nexus-text p-6 max-w-md w-full shadow-xl"
+      style={{ boxShadow: 'var(--shadow-popover)' }}
+      className="rounded-lg bg-nexus-surface border border-nexus-border text-nexus-text p-5 max-w-md w-full"
     >
       <h2 id="confirm-dialog-title" className="text-sm font-semibold text-nexus-text">
         {title}
@@ -433,7 +432,8 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="pointer-events-auto rounded-lg bg-nexus-surface border border-nexus-border px-3.5 py-2.5 shadow-lg text-xs text-nexus-text flex items-center justify-between gap-3"
+            style={{ boxShadow: 'var(--shadow-popover)' }}
+            className="pointer-events-auto rounded-md bg-nexus-surface border border-nexus-border px-3 py-2 text-xs text-nexus-text flex items-center justify-between gap-3"
           >
             <span className="flex items-center gap-2">
               {t.tone === 'error' ? (
