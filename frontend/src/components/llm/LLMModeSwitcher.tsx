@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Cpu, Cloud, Sparkles, RefreshCw, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
+import { Cpu, Cloud, FlaskConical, RefreshCw, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { CloudProviderId, LLMConfigSnapshot, LLMConfigUpdatePayload, LLMMode } from '../../types';
 import { Button, Input, Select, StatusBadge } from '../common/UI';
 
 const MODE_OPTIONS: Array<{ id: LLMMode; label: string; short: string; icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }> }> = [
-  { id: 'demo', label: 'Demo Mode', short: 'Demo', icon: Sparkles },
+  { id: 'demo', label: 'Demo Mode', short: 'Demo', icon: FlaskConical },
   { id: 'ollama', label: 'Local (Ollama)', short: 'Ollama', icon: Cpu },
   { id: 'cloud', label: 'Cloud API', short: 'Cloud', icon: Cloud },
 ];

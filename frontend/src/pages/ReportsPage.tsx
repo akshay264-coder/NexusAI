@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileText, Search, ArrowUpDown, ShieldCheck, Sparkles, Square, Printer } from 'lucide-react';
+import { Download, FileText, Search, ArrowUpDown, ShieldCheck, Square, Printer } from 'lucide-react';
 import { api } from '../services/api';
 import {
   Investigation,
@@ -239,7 +239,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ reportContext = null, 
               </Button>
             ) : (
               <Button size="sm" onClick={handleStreamBrief}>
-                <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} /> Stream Narrative Brief
+                <FileText className="h-3.5 w-3.5" strokeWidth={1.75} /> Stream Narrative Brief
               </Button>
             )}
           </div>

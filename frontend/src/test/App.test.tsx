@@ -534,7 +534,7 @@ describe('NexusAI Frontend Phase 6', () => {
 
     render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
-    const startInvBtn = await screen.findByRole('button', { name: /Start Investigation/i }, { timeout: 5000 });
+    const startInvBtn = await screen.findByRole('button', { name: /Run investigation/i }, { timeout: 5000 });
     fireEvent.click(startInvBtn);
     await waitFor(() => {
       expect(api.createInvestigation).toHaveBeenCalled();
@@ -689,13 +689,14 @@ describe('NexusAI Frontend Phase 6', () => {
     fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/lead@nexusai\.local/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Account menu for lead@nexusai\.local/i })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Logout/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Account menu for lead@nexusai\.local/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Sign out/i }));
     await waitFor(() => {
       expect(api.logout).toHaveBeenCalled();
-      expect(screen.getAllByRole('button', { name: /Sign In/i }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: /Sign in/i }).length).toBeGreaterThan(0);
     });
   });
 
@@ -731,13 +732,13 @@ describe('NexusAI Frontend Phase 6', () => {
 
     render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
-    const streamBtn = await screen.findByRole('button', { name: /Stream Risk Synthesis/i }, { timeout: 5000 });
+    const streamBtn = await screen.findByRole('button', { name: /Stream summary/i }, { timeout: 5000 });
     fireEvent.click(streamBtn);
 
     await waitFor(() => {
       expect(screen.getByText(/Partial risk summary/i)).toBeInTheDocument();
     });
-    const stopBtn = screen.getByRole('button', { name: /^Stop$/i });
+    const stopBtn = screen.getByRole('button', { name: /Stop stream/i });
     fireEvent.click(stopBtn);
 
     await waitFor(() => {
@@ -852,7 +853,7 @@ describe('NexusAI Frontend Phase 6', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
-    const streamBtn = await screen.findByRole('button', { name: /Stream Risk Synthesis/i });
+    const streamBtn = await screen.findByRole('button', { name: /Stream summary/i });
     fireEvent.click(streamBtn);
 
     const citBtn = await screen.findByRole('button', { name: '[1]' });
@@ -1000,7 +1001,7 @@ describe('NexusAI Frontend Phase 6', () => {
       const authBtns = screen.getAllByRole('button', { name: /^Sign In$/i });
       fireEvent.click(authBtns[authBtns.length - 1]);
       await waitFor(() => {
-        expect(screen.getByText(/admin@nexusai\.local/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Account menu for admin@nexusai\.local/i })).toBeInTheDocument();
       });
 
       fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
@@ -1083,31 +1084,29 @@ describe('NexusAI Frontend Phase 6', () => {
 
     await waitFor(() => {
       expect(api.demoLogin).toHaveBeenCalledTimes(1);
-      expect(screen.getByText(/demo@nexusai\.local/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Account menu for demo@nexusai\.local/i })).toBeInTheDocument();
     });
   });
 
-  it('renders LandingView motto, 4-step architecture flow, and verified results proof strip for unauthenticated visitors', async () => {
+  it('renders LandingView motto, live SUP-001 preview, 4-step flow, and verified results strip for unauthenticated visitors', async () => {
     render(<App />);
     expect(
-      screen.getByText(/Multi-Agent Decision Intelligence · RAG \+ Knowledge Graph/i)
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole('heading', {
-        name: /Enterprise Risk & Financial Analytics — With Zero LLM Math Guesswork\./i,
+        name: /Supply-chain risk analysis that checks its own math\./i,
       })
     ).toBeInTheDocument();
-    expect(screen.getByText('Ingest & Resolve')).toBeInTheDocument();
-    expect(screen.getByText('Deterministic Engines')).toBeInTheDocument();
-    expect(screen.getByText('Multi-Agent + Critic')).toBeInTheDocument();
-    expect(screen.getByText('Executive Output')).toBeInTheDocument();
-    expect(screen.getByText('0.36 → 0.97')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Live preview of SUP-001/i)).toBeInTheDocument();
+    expect(screen.getByText('Ingest and resolve')).toBeInTheDocument();
+    expect(screen.getByText('Run deterministic math')).toBeInTheDocument();
+    expect(screen.getByText('Verify with a critic')).toBeInTheDocument();
+    expect(screen.getByText('Brief leadership')).toBeInTheDocument();
+    expect(screen.getByText('0.36 to 0.97')).toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
-    expect(screen.getByText('38 Nodes · 59 Edges')).toBeInTheDocument();
-    expect(screen.getByText('104 Automated Tests')).toBeInTheDocument();
+    expect(screen.getByText('38 nodes, 59 edges')).toBeInTheDocument();
+    expect(screen.getByText('105 automated tests')).toBeInTheDocument();
   });
 
-  it('launches live workspace immediately via demoLogin() when clicking Launch Live Workspace', async () => {
+  it('launches live workspace immediately via demoLogin() when clicking Open live demo', async () => {
     vi.mocked(api.fetchBootstrapStatus).mockResolvedValue({
       needs_bootstrap: false,
       demo_login_enabled: true,
@@ -1125,17 +1124,17 @@ describe('NexusAI Frontend Phase 6', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /Launch Live Workspace \(Instant Demo\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Open live demo/i }));
 
     await waitFor(() => {
       expect(api.demoLogin).toHaveBeenCalledTimes(1);
-      expect(screen.getByText(/demo@nexusai\.local/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Account menu for demo@nexusai\.local/i })).toBeInTheDocument();
     });
   });
 
   it('opens AuthModal when clicking Sign in on LandingView', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /^Sign in$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Sign in$/i })[0]);
     await waitFor(() => {
       expect(screen.getByText(/Sign In to NexusAI/i)).toBeInTheDocument();
     });
@@ -1148,7 +1147,7 @@ describe('NexusAI Frontend Phase 6', () => {
     });
 
     render(<App />);
-    const cta = await screen.findByRole('button', { name: /Sign in to Workspace/i });
+    const cta = await screen.findByRole('button', { name: /Sign in to workspace/i });
     fireEvent.click(cta);
 
     await waitFor(() => {
@@ -1172,7 +1171,7 @@ describe('NexusAI Frontend Phase 6', () => {
       expect(trace).toHaveTextContent(stage);
     }
 
-    fireEvent.click(screen.getByRole('button', { name: /Stream Risk Synthesis/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Stream summary/i }));
     await waitFor(() => {
       expect(screen.getByText(/Client-measured stream stage timing/i)).toBeInTheDocument();
       expect(screen.getAllByLabelText('Completed').length).toBeGreaterThanOrEqual(6);
@@ -1273,7 +1272,7 @@ describe('NexusAI Frontend Phase 6', () => {
 
     render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
-    const streamBtn = await screen.findByRole('button', { name: /Stream Risk Synthesis/i }, { timeout: 5000 });
+    const streamBtn = await screen.findByRole('button', { name: /Stream summary/i }, { timeout: 5000 });
     fireEvent.click(streamBtn);
 
     const citBtns = await screen.findAllByRole('button', { name: /\[1\]/i });
@@ -1292,17 +1291,50 @@ describe('NexusAI Frontend Phase 6', () => {
     });
   });
 
-  it('guards Launch Live Workspace during cold-start waking state instead of falling back to AuthModal', async () => {
+  it('guards Open live demo during cold-start waking state instead of falling back to AuthModal', async () => {
     vi.mocked(api.fetchHealth).mockRejectedValueOnce(new Error('timeout'));
 
     render(<App />);
     await screen.findByText(/Waking up demo server/i);
-    fireEvent.click(screen.getByRole('button', { name: /Launch Live Workspace \(Instant Demo\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Open live demo/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/still waking up/i);
       expect(screen.queryByText(/Sign In to NexusAI/i)).not.toBeInTheDocument();
       expect(api.demoLogin).not.toHaveBeenCalled();
     });
+  });
+
+  it('supports smooth duration editing, Start/End date sync, and dynamic 6-supplier dropdown on InvestigationsPage', async () => {
+    render(<App initialView="workspace" />);
+    fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
+
+    const durInput = (await screen.findByLabelText(/Disruption Duration \(Days\)/i, undefined, {
+      timeout: 5000,
+    })) as HTMLInputElement;
+
+    // Can clear completely without fighting backspace or snapping back to 30
+    fireEvent.change(durInput, { target: { value: '' } });
+    expect(durInput.value).toBe('');
+    fireEvent.blur(durInput);
+    expect(screen.getByText(/between 1 and 365 days/i)).toBeInTheDocument();
+
+    // Typing a custom number works cleanly
+    fireEvent.change(durInput, { target: { value: '14' } });
+    expect(durInput.value).toBe('14');
+    fireEvent.blur(durInput);
+    expect(screen.queryByText(/between 1 and 365 days/i)).not.toBeInTheDocument();
+
+    // Optional Start/End Date pickers auto-compute inclusive duration days
+    const startInput = screen.getByLabelText(/Start Date/i);
+    const endInput = screen.getByLabelText(/End Date/i);
+    fireEvent.change(startInput, { target: { value: '2026-01-01' } });
+    fireEvent.change(endInput, { target: { value: '2026-01-10' } });
+    expect(durInput.value).toBe('10');
+    expect(screen.getByText(/executes all agents and saves a record/i)).toBeInTheDocument();
+    // Custom accessible supplier dropdown displays options from API/fallback
+    fireEvent.click(screen.getByRole('button', { name: /Primary supplier/i }));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /SUP-001/i })).toBeInTheDocument();
   });
 });

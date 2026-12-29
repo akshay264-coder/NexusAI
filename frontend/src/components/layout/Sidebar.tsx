@@ -197,12 +197,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <aside
         aria-label="Primary navigation"
-        className={`fixed left-0 top-0 h-screen bg-nexus-surface border-r border-nexus-border flex flex-col z-40 transition-all duration-150 select-none ${
+        className={`fixed left-0 top-0 h-screen bg-nexus-elevated border-r border-nexus-border flex flex-col z-40 transition-all duration-150 select-none ${
           collapsed ? 'w-16' : 'w-[240px]'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Brand Header */}
-        <div className="h-[52px] flex items-center justify-between px-3.5 border-b border-nexus-border shrink-0">
+        <div className="h-14 flex items-center justify-between px-3.5 border-b border-nexus-border shrink-0">
           <div className="flex items-center gap-2 overflow-hidden">
             <div className="h-7 w-7 shrink-0 rounded-md bg-nexus-btnPrimary flex items-center justify-center">
               <ShieldCheck className="h-4 w-4 text-nexus-btnPrimaryText" strokeWidth={1.75} aria-hidden="true" />
@@ -262,18 +262,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     aria-current={isActive ? 'page' : undefined}
                     className={`relative w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors duration-150 ${
                       isActive
-                        ? 'bg-nexus-elevated text-nexus-text font-medium'
-                        : 'text-nexus-muted hover:text-nexus-text hover:bg-nexus-elevated/70 font-normal'
+                        ? 'bg-nexus-surface text-nexus-text font-medium'
+                        : 'text-nexus-muted hover:text-nexus-text hover:bg-nexus-hover/70 font-normal'
                     }`}
                   >
                     {isActive && (
                       <span
                         aria-hidden="true"
-                        className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-nexus-accent"
+                        className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-nexus-accent"
                       />
                     )}
                     <Icon
-                      className={`h-4 w-4 shrink-0 ${isActive ? 'text-nexus-text' : 'text-nexus-muted'}`}
+                      className={`h-4 w-4 shrink-0 ${isActive ? 'text-nexus-accent' : 'text-nexus-muted'}`}
                       strokeWidth={1.75}
                     />
                     {!collapsed && <span className="truncate">{item.label}</span>}

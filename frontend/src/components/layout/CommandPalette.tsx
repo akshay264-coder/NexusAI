@@ -6,7 +6,7 @@ import {
   Moon,
   LogIn,
   X,
-  Sparkles,
+  Sliders,
   Cpu,
   Cloud,
   Upload,
@@ -100,7 +100,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             group: 'LLM Mode',
             label: 'Switch to Demo Mode',
             subtitle: canSwitchLLM ? 'Deterministic grounded synthesis (no API key)' : 'Sign in as ADMIN/ANALYST to switch',
-            icon: Sparkles,
+            icon: Sliders,
             disabled: !canSwitchLLM,
             run: () => {
               onSwitchLLMMode('demo');

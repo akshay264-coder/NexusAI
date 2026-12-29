@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw, Sparkles, ShieldCheck, Square, Zap, ThumbsUp, ThumbsDown, X, History, Trash2, RotateCcw } from 'lucide-react';
+import { Play, Bot, CheckCircle2, Clock, AlertTriangle, RefreshCw, FileText, ShieldCheck, Square, ThumbsUp, ThumbsDown, X, History, Trash2, RotateCcw, ChevronDown, Check } from 'lucide-react';
 import { API_BASE, api } from '../services/api';
 import {
   EvidenceContextResponse,
@@ -28,7 +28,6 @@ import {
   ErrorBanner,
   Input,
   LoadingState,
-  Select,
   StatusBadge,
   Tabs,
   formatCurrency,
@@ -82,6 +81,22 @@ const TRACE_STAGES = [
   { key: 'final_report', label: 'Final Report' },
 ];
 
+const DEFAULT_SUPPLIER_OPTIONS: Array<{ id: string; name: string; country: string; tier: string }> = [
+  { id: 'SUP-001', name: 'Pacific Silicon Foundry', country: 'Taiwan', tier: 'CRITICAL' },
+  { id: 'SUP-002', name: 'Kyoto Precision Optics', country: 'Japan', tier: 'HIGH' },
+  { id: 'SUP-003', name: 'Shenzhen High-Density PCB Ltd', country: 'China', tier: 'MEDIUM' },
+  { id: 'SUP-004', name: 'Rheinland Advanced Polymers', country: 'Germany', tier: 'HIGH' },
+  { id: 'SUP-005', name: 'Dongguan Lithium Cell Co', country: 'China', tier: 'CRITICAL' },
+  { id: 'SUP-006', name: 'Nordic Clean Packaging', country: 'Sweden', tier: 'LOW' },
+];
+
+function riskDotColor(tier: string): string {
+  const norm = tier.toUpperCase();
+  if (norm === 'CRITICAL' || norm === 'HIGH') return 'bg-[var(--status-critical)]';
+  if (norm === 'MEDIUM' || norm === 'MODERATE') return 'bg-[var(--status-warning)]';
+  return 'bg-[var(--status-positive)]';
+}
+
 const INITIAL_TRACE_STAGES = (): TraceStageState[] =>
   TRACE_STAGES.map((s) => ({ ...s, status: 'idle', elapsedMs: null }));
 
@@ -107,7 +122,13 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
     'What happens to our financial position if our main semiconductor supplier stops deliveries for 30 days?'
   );
   const [supplierId, setSupplierId] = useState('SUP-001');
-  const [durationDays, setDurationDays] = useState(30);
+  const [supplierOptions, setSupplierOptions] = useState(DEFAULT_SUPPLIER_OPTIONS);
+  const [supplierMenuOpen, setSupplierMenuOpen] = useState(false);
+  const supplierMenuRef = useRef<HTMLDivElement | null>(null);
+  const [durationInput, setDurationInput] = useState('30');
+  const [durationError, setDurationError] = useState<string | null>(null);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [investigations, setInvestigations] = useState<Investigation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [events, setEvents] = useState<SseAgentEvent[]>([]);
@@ -118,6 +139,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(true);
   const esRef = useRef<EventSource | null>(null);
+  const outputSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Live token-by-token SSE synthesis state
   const [synthOutput, setSynthOutput] = useState('');
@@ -200,11 +222,48 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
 
   useEffect(() => {
     loadList();
+    if (typeof api.fetchSupplierRisk === 'function') {
+      api
+        .fetchSupplierRisk()
+        .then((rep) => {
+          if (rep?.supplier_rankings?.length) {
+            setSupplierOptions(
+              rep.supplier_rankings.map((s) => ({
+                id: s.supplier_id,
+                name: s.name,
+                country: s.country,
+                tier: s.criticality_tier || 'MEDIUM',
+              }))
+            );
+          }
+        })
+        .catch(() => {
+          // keep complete 6-supplier default fallback
+        });
+    }
     return () => {
       esRef.current?.close();
       abortRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (!supplierMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (supplierMenuRef.current && !supplierMenuRef.current.contains(e.target as Node)) {
+        setSupplierMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSupplierMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [supplierMenuOpen]);
 
   useEffect(() => {
     if (!activeCitation && !runsDrawerOpen) return;
@@ -338,6 +397,43 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
     );
   };
 
+  const scrollToOutput = () => {
+    const el = outputSectionRef.current;
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const syncDatesToDuration = (nextStart: string, nextEnd: string) => {
+    if (!nextStart || !nextEnd) return;
+    const msPerDay = 86_400_000;
+    const startMs = Date.parse(`${nextStart}T00:00:00Z`);
+    const endMs = Date.parse(`${nextEnd}T00:00:00Z`);
+    if (Number.isNaN(startMs) || Number.isNaN(endMs)) return;
+    if (endMs < startMs) {
+      setDurationError('End date must be on or after start date.');
+      return;
+    }
+    const diffDays = Math.max(1, Math.min(365, Math.round((endMs - startMs) / msPerDay) + 1));
+    setDurationInput(String(diffDays));
+    setDurationError(null);
+  };
+
+  const validateAndCommitDuration = (): number | null => {
+    const trimmed = durationInput.trim();
+    if (!trimmed) {
+      setDurationError('Enter a disruption duration between 1 and 365 days.');
+      return null;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 365) {
+      setDurationError('Duration must be a whole number between 1 and 365 days.');
+      return null;
+    }
+    setDurationError(null);
+    return parsed;
+  };
+
   const handleStartSynthesis = async (
     overridePrompt?: string,
     overrideSupplierId?: string,
@@ -345,8 +441,9 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
   ) => {
     const activePrompt = (overridePrompt ?? question).trim();
     const activeSupplier = overrideSupplierId ?? supplierId;
-    const activeDays = overrideDays ?? durationDays;
-    if (!activePrompt || synthStatus === 'streaming') return;
+    const activeDays = overrideDays ?? validateAndCommitDuration();
+    if (!activePrompt || activeDays === null || synthStatus === 'streaming') return;
+    scrollToOutput();
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -588,10 +685,13 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
   const handleLaunch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!question.trim()) return;
+    const validDays = validateAndCommitDuration();
+    if (validDays === null) return;
     setError(null);
     setRunning(true);
     setEvents([]);
     setResults(null);
+    scrollToOutput();
 
     try {
       const created = await api.createInvestigation({
@@ -599,9 +699,9 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
         description: question,
         target_entity: 'Apex Global Technologies',
         scenario_parameters: {
-          scenario_name: `Investigation: ${supplierId} (${durationDays}d)`,
+          scenario_name: `Investigation: ${supplierId} (${validDays}d)`,
           affected_supplier_id: supplierId,
-          disruption_duration_days: durationDays,
+          disruption_duration_days: validDays,
         },
       });
       setSelectedId(created.id);
@@ -617,23 +717,34 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
     (st) => [...events].reverse().find((e) => e.agent === st.key)?.status === 'COMPLETED'
   ).length;
 
+  const activeSupplierOption =
+    supplierOptions.find((s) => s.id === supplierId) || supplierOptions[0];
+
   return (
-    <div className="space-y-5 max-w-7xl mx-auto">
+    <div className="space-y-6 max-w-7xl mx-auto">
       {error && <ErrorBanner message={error} />}
 
-      {/* Launch Form */}
-      <Card
-        title="Launch Multi-Agent Risk Investigation"
-        subtitle="Coordinate Supervisor, Financial, Supplier, Operational, Scenario, Critic verification, and Report synthesis."
-      >
-        <form onSubmit={handleLaunch} className="space-y-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="inv-question" className="text-xs font-medium text-nexus-text">
-                Business Risk Question
+      {/* Split-Pane Operations Workstation: Controls Rail + Live Output Canvas */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 rounded-xl border border-nexus-border bg-nexus-surface overflow-hidden">
+        {/* Left Recessed Rail (Controls) */}
+        <form
+          onSubmit={handleLaunch}
+          className="lg:col-span-4 bg-nexus-elevated/80 border-b lg:border-b-0 lg:border-r border-nexus-border p-5 space-y-4 flex flex-col justify-between"
+        >
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="inv-question" className="block text-xs font-semibold text-nexus-text">
+                Business risk question
               </label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-nexus-muted">Presets:</span>
+              <textarea
+                id="inv-question"
+                rows={4}
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                className="w-full rounded-md bg-nexus-surface border border-nexus-border p-3 text-[13px] text-nexus-text placeholder:text-nexus-muted focus:outline-none focus:border-nexus-accent focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)]/30 transition-colors duration-150 resize-none leading-relaxed"
+                placeholder="Ask a financial and supply-chain risk question..."
+              />
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {SUGGESTED_QUESTIONS.map((preset) => (
                   <button
                     key={preset.label}
@@ -641,146 +752,257 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
                     onClick={() => {
                       setQuestion(preset.question);
                       setSupplierId(preset.supplierId);
-                      setDurationDays(preset.days);
+                      setDurationInput(String(preset.days));
+                      setDurationError(null);
+                      setStartDate('');
+                      setEndDate('');
                       handleStartSynthesis(preset.question, preset.supplierId, preset.days);
                     }}
-                    className="px-2 py-0.5 rounded bg-nexus-elevated hover:bg-nexus-hover border border-nexus-border text-[11px] text-nexus-muted hover:text-nexus-text transition-colors duration-150"
+                    className="px-2 py-1 rounded text-[11px] text-nexus-muted hover:text-nexus-accent bg-nexus-surface/70 hover:bg-nexus-surface border border-nexus-border transition-colors duration-150"
                   >
                     {preset.label}
                   </button>
                 ))}
               </div>
             </div>
-            <textarea
-              id="inv-question"
-              rows={2}
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              className="w-full rounded-md bg-nexus-surface border border-nexus-border p-3 text-xs sm:text-[13px] text-nexus-text placeholder:text-nexus-muted focus:outline-none focus:border-nexus-borderStrong focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)] transition-colors duration-150"
-              placeholder="Ask a cross-domain financial & supply chain risk question..."
-            />
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-            <div>
-              <label htmlFor="inv-supplier" className="block text-[11px] font-medium text-nexus-muted mb-1">
-                Primary Supplier Scope
-              </label>
-              <Select
-                id="inv-supplier"
-                value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
+            {/* Custom Accessible Supplier Dropdown */}
+            <div ref={supplierMenuRef} className="relative">
+              <label
+                id="inv-supplier-label"
+                htmlFor="inv-supplier"
+                className="block text-[11px] font-medium text-nexus-muted mb-1"
               >
-                <option value="SUP-001">SUP-001 — Pacific Silicon Foundry (Taiwan)</option>
-                <option value="SUP-002">SUP-002 — Kyoto Precision Optics (Japan)</option>
-                <option value="SUP-003">SUP-003 — Shenzhen High-Density PCB (China)</option>
-                <option value="SUP-004">SUP-004 — Rheinland Advanced Polymers (Germany)</option>
-                <option value="SUP-005">SUP-005 — Dongguan Lithium Cell (China)</option>
-              </Select>
+                Primary supplier ({supplierOptions.length})
+              </label>
+              <button
+                id="inv-supplier"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={supplierMenuOpen}
+                aria-labelledby="inv-supplier-label inv-supplier"
+                onClick={() => setSupplierMenuOpen((o) => !o)}
+                className="w-full rounded-md bg-nexus-surface border border-nexus-border hover:border-nexus-borderStrong px-3 py-2 text-left text-xs flex items-center justify-between gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)]/30 transition-colors duration-150"
+              >
+                <div className="min-w-0 flex items-center gap-2">
+                  <span
+                    className={`h-2 w-2 rounded-full shrink-0 ${riskDotColor(activeSupplierOption?.tier || 'MEDIUM')}`}
+                    aria-hidden="true"
+                  />
+                  <span className="font-mono text-[11px] font-medium text-nexus-text shrink-0 tabular-nums">
+                    {activeSupplierOption?.id}
+                  </span>
+                  <span className="truncate text-nexus-text">{activeSupplierOption?.name}</span>
+                </div>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-nexus-muted shrink-0 transition-transform duration-150 ${
+                    supplierMenuOpen ? 'rotate-180' : ''
+                  }`}
+                  strokeWidth={1.75}
+                />
+              </button>
+
+              {supplierMenuOpen && (
+                <ul
+                  role="listbox"
+                  aria-labelledby="inv-supplier-label"
+                  style={{ boxShadow: 'var(--shadow-popover)' }}
+                  className="absolute left-0 right-0 mt-1 rounded-lg bg-nexus-surface border border-nexus-border py-1 max-h-60 overflow-y-auto z-30"
+                >
+                  {supplierOptions.map((s) => {
+                    const selected = s.id === supplierId;
+                    return (
+                      <li key={s.id} role="option" aria-selected={selected}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSupplierId(s.id);
+                            setSupplierMenuOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors duration-150 ${
+                            selected
+                              ? 'bg-[var(--accent-soft)] text-nexus-text'
+                              : 'hover:bg-nexus-elevated text-nexus-text'
+                          }`}
+                        >
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span
+                              className={`h-2 w-2 rounded-full shrink-0 ${riskDotColor(s.tier)}`}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-[11px] font-medium tabular-nums">
+                                  {s.id}
+                                </span>
+                                <span className="truncate font-medium">{s.name}</span>
+                              </div>
+                              <div className="text-[10px] text-nexus-muted">{s.country}</div>
+                            </div>
+                          </div>
+                          {selected && (
+                            <Check className="h-3.5 w-3.5 text-nexus-accent shrink-0" strokeWidth={2} />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
 
+            {/* Optional Date Range */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="inv-start-date" className="block text-[11px] font-medium text-nexus-muted mb-1">
+                  Start date
+                </label>
+                <Input
+                  id="inv-start-date"
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setStartDate(next);
+                    syncDatesToDuration(next, endDate);
+                  }}
+                  className="tabular-nums text-xs"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="inv-end-date" className="block text-[11px] font-medium text-nexus-muted mb-1">
+                  End date
+                </label>
+                <Input
+                  id="inv-end-date"
+                  type="date"
+                  value={endDate}
+                  min={startDate || undefined}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setEndDate(next);
+                    syncDatesToDuration(startDate, next);
+                  }}
+                  className="tabular-nums text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Disruption Duration */}
             <div>
               <label htmlFor="inv-duration" className="block text-[11px] font-medium text-nexus-muted mb-1">
-                Disruption Duration (Days)
+                Disruption duration (days)
               </label>
               <Input
                 id="inv-duration"
                 type="number"
                 min={1}
                 max={365}
-                value={durationDays}
-                onChange={(e) => setDurationDays(Number(e.target.value) || 30)}
+                value={durationInput}
+                onChange={(e) => {
+                  setDurationInput(e.target.value);
+                  setDurationError(null);
+                }}
+                onBlur={validateAndCommitDuration}
+                aria-invalid={Boolean(durationError)}
                 className="tabular-nums"
               />
+              {durationError && (
+                <p role="alert" className="text-[11px] text-[var(--status-critical)] mt-1">
+                  {durationError}
+                </p>
+              )}
             </div>
+          </div>
 
+          {/* Primary + Quiet Secondary Actions */}
+          <div className="pt-4 border-t border-nexus-border space-y-2.5">
             <Button type="submit" loading={running} className="w-full">
               {!running && <Play className="h-3.5 w-3.5" strokeWidth={1.75} />}
-              {running ? 'Running Multi-Agent Workflow...' : 'Start Investigation'}
+              {running ? 'Running workflow...' : 'Run investigation'}
             </Button>
+
+            <div className="flex items-center justify-between gap-2">
+              {synthStatus === 'streaming' ? (
+                <Button variant="danger" size="sm" onClick={handleStopSynthesis}>
+                  <Square className="h-3 w-3 fill-current" /> Stop stream
+                </Button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!question.trim()}
+                  onClick={() => handleStartSynthesis()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-nexus-accent hover:bg-nexus-surface border border-transparent hover:border-nexus-border transition-colors duration-150 disabled:opacity-50"
+                >
+                  <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Stream summary</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setRunsDrawerOpen(true);
+                  loadSavedRuns(runsQuery);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-nexus-muted hover:text-nexus-text hover:bg-nexus-surface transition-colors duration-150"
+              >
+                <History className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Saved runs</span>
+              </button>
+            </div>
+
+            <p className="text-[11px] text-nexus-muted leading-relaxed">
+              Run investigation executes all agents and saves a record below. Stream summary writes a live cited brief immediately on the right.
+            </p>
           </div>
         </form>
-      </Card>
 
-      {/* Live Token-by-Token AI Risk Synthesis Reader */}
-      <Card
-        title="Live AI Risk Synthesis"
-        subtitle="Token-by-token streaming grounded in enterprise financial & supply-chain context"
-        action={
-          <div className="flex items-center gap-2">
-            {(synthMeta || llmConfig) && (
-              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-mono bg-nexus-elevated border border-nexus-border text-nexus-muted">
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    synthStatus === 'streaming'
-                      ? 'bg-[var(--status-positive)] animate-pulse'
-                      : synthStatus === 'error'
-                      ? 'bg-[var(--status-critical)]'
-                      : 'bg-nexus-muted'
-                  }`}
-                  aria-hidden="true"
-                />
+        {/* Right Canvas (Immediate Output & Slim 6-Stage Trace) */}
+        <div ref={outputSectionRef} className="lg:col-span-8 flex flex-col scroll-mt-16 min-w-0">
+          {/* Output Header */}
+          <div className="px-5 py-3.5 border-b border-nexus-border flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-nexus-text tracking-tight">
+                Risk brief
+              </h2>
+              <p className="text-[11px] text-nexus-muted mt-0.5">
                 {synthMeta
-                  ? `${synthMeta.mode} · ${synthMeta.model}`
-                  : `${llmConfig!.mode} · ${llmConfig!.effective_model}`}
-              </span>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setRunsDrawerOpen(true);
-                loadSavedRuns(runsQuery);
-              }}
-            >
-              <History className="h-3.5 w-3.5" strokeWidth={1.75} /> Saved Runs
-            </Button>
-            {synthStatus === 'streaming' ? (
-              <Button variant="danger" size="sm" onClick={handleStopSynthesis}>
-                <Square className="h-3 w-3 fill-current" /> Stop
-              </Button>
-            ) : (
-              <Button size="sm" onClick={() => handleStartSynthesis()} disabled={!question.trim()}>
-                <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} /> Stream Risk Synthesis
-              </Button>
-            )}
+                  ? `${synthMeta.mode} mode (${synthMeta.model})`
+                  : llmConfig
+                  ? `${llmConfig.mode} mode (${llmConfig.effective_model})`
+                  : 'Grounded in seeded financial and supply-chain data'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {(synthStatus === 'streaming' || running) && (
+                <StatusBadge status={running ? 'RUNNING' : 'STREAMING'} />
+              )}
+              {synthStatus === 'done' && !running && (
+                <StatusBadge status="COMPLETED" />
+              )}
+            </div>
           </div>
-        }
-      >
-        <div className="space-y-3">
-          {/* Live Multi-Agent Execution Trace */}
+
+          {/* Slim Horizontal 6-Stage Execution Trace */}
           <div
             aria-label="Multi-agent execution trace"
-            className="rounded-md border border-nexus-border bg-nexus-elevated/40 px-3 py-2.5 space-y-2"
+            className="px-5 py-2.5 border-b border-nexus-border bg-nexus-canvas/60"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-nexus-muted">
-              <span>Multi-Agent Execution Trace</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-[10px] font-mono uppercase tracking-wider text-nexus-muted">
+              <span>Execution trace</span>
               <span>
                 {traceSource === 'client'
                   ? 'Client-measured stream stage timing'
                   : traceSource === 'seeded'
                   ? 'Completed investigation state'
-                  : 'Ready to execute'}
+                  : 'Ready'}
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-x-3 gap-y-2">
               {traceStages.map((stage, idx) => (
-                <div
-                  key={stage.key}
-                  className={`rounded-md border px-2.5 py-2 flex flex-col gap-1 transition-colors duration-150 ${
-                    stage.status === 'running'
-                      ? 'bg-nexus-surface border-[var(--status-warning)] text-nexus-text'
-                      : stage.status === 'completed'
-                      ? 'bg-nexus-surface border-[var(--status-positive-border)] text-nexus-text'
-                      : stage.status === 'error'
-                      ? 'bg-[var(--status-critical-bg)] border-[var(--status-critical-border)] text-nexus-text'
-                      : 'bg-nexus-surface/60 border-nexus-border text-nexus-muted'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-mono text-[10px] text-nexus-muted tabular-nums">
-                      {idx + 1}
-                    </span>
+                <div key={stage.key} className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-1.5 text-[11px]">
                     {stage.status === 'completed' ? (
                       <CheckCircle2
                         className="h-3.5 w-3.5 text-[var(--status-positive)] shrink-0"
@@ -799,11 +1021,30 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
                         aria-label="Error"
                       />
                     ) : (
-                      <Clock className="h-3 w-3 text-nexus-muted shrink-0" strokeWidth={1.75} aria-label="Idle" />
+                      <span className="font-mono text-[10px] text-nexus-muted tabular-nums shrink-0" aria-label="Idle">
+                        {idx + 1}.
+                      </span>
                     )}
+                    <span
+                      className={`truncate ${
+                        stage.status === 'idle' ? 'text-nexus-muted' : 'text-nexus-text font-medium'
+                      }`}
+                    >
+                      {stage.label}
+                    </span>
                   </div>
-                  <div className="text-[11px] font-medium leading-tight truncate">
-                    {stage.label}
+                  <div className="h-0.5 rounded-full bg-nexus-border overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-200 ${
+                        stage.status === 'completed'
+                          ? 'w-full bg-[var(--status-positive)]'
+                          : stage.status === 'running'
+                          ? 'w-2/3 bg-[var(--status-warning)]'
+                          : stage.status === 'error'
+                          ? 'w-full bg-[var(--status-critical)]'
+                          : 'w-0'
+                      }`}
+                    />
                   </div>
                   <div className="font-mono text-[10px] text-nexus-muted tabular-nums">
                     {stage.status === 'completed'
@@ -811,7 +1052,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
                         ? `${stage.elapsedMs} ms`
                         : 'Done'
                       : stage.status === 'running'
-                      ? 'Running...'
+                      ? 'Running'
                       : stage.status === 'error'
                       ? 'Error'
                       : 'Idle'}
@@ -821,40 +1062,68 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
             </div>
           </div>
 
-          {synthMeta?.fallback_used && (
-            <AlertBanner tone="warning">
-              Fallback active: {synthMeta.fallback_reason || 'Configured live provider was unavailable; switched to demo synthesis.'}
-            </AlertBanner>
-          )}
-          {synthError && <ErrorBanner message={synthError} />}
+          {/* Right Output Body */}
+          <div className="p-5 flex-1 space-y-3">
+            {synthMeta?.fallback_used && (
+              <AlertBanner tone="warning">
+                Fallback active: {synthMeta.fallback_reason || 'Configured live provider was unavailable; switched to demo synthesis.'}
+              </AlertBanner>
+            )}
+            {synthError && <ErrorBanner message={synthError} />}
 
-          {synthStatus === 'idle' && !synthOutput ? (
-            <div className="rounded-md border border-dashed border-nexus-border px-4 py-5 text-xs text-nexus-muted flex items-center gap-2.5">
-              <Zap className="h-4 w-4 shrink-0 text-nexus-muted" strokeWidth={1.75} aria-hidden="true" />
-              <span>
-                Run <span className="font-medium text-nexus-text">Stream Risk Synthesis</span> to generate a real-time brief for the question above using the active runtime mode (
-                <span className="font-mono text-nexus-text">{llmConfig ? llmConfig.mode : 'demo'}</span>).
-              </span>
-            </div>
-          ) : (
-            <div className="rounded-md border border-nexus-border overflow-hidden">
-              <div
-                aria-live="polite"
-                aria-label="Live AI risk synthesis output"
-                className="bg-nexus-elevated/60 p-4 text-[13px] text-nexus-text whitespace-pre-wrap leading-relaxed min-h-[84px] max-h-80 overflow-y-auto"
-              >
-                {renderTextWithCitations(synthOutput)}
-                {synthStatus === 'streaming' && (
-                  <span
-                    aria-hidden="true"
-                    className="inline-block w-[2px] h-3.5 ml-0.5 align-middle bg-nexus-text animate-pulse"
-                  />
-                )}
-              </div>
-              {synthCitations.length > 0 && (
-                <div className="px-4 py-2 bg-nexus-surface border-t border-nexus-border flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="text-nexus-muted mr-1">Sources:</span>
-                  {synthCitations.map((cit) => (
+            {synthStatus === 'idle' && !synthOutput ? (
+              results?.final_report ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2 text-xs text-nexus-muted">
+                    <span>Latest persisted brief</span>
+                    <StatusBadge status={results.final_report.verification_status} hideIcon />
+                  </div>
+                  <p className="text-[13px] text-nexus-text leading-relaxed">
+                    {results.final_report.executive_summary}
+                  </p>
+                  {results.evidence_references && results.evidence_references.length > 0 && (
+                    <div className="pt-3 border-t border-nexus-border space-y-1.5 text-xs">
+                      <div className="text-[11px] font-medium text-nexus-muted">Key sources</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {results.evidence_references.slice(0, 4).map((ev, i) => (
+                          <span
+                            key={`${ev.id}-${i}`}
+                            className="px-2 py-0.5 rounded bg-nexus-elevated font-mono text-[10px] text-nexus-text"
+                          >
+                            {ev.source_name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="py-12 text-center space-y-2">
+                  <p className="text-xs font-medium text-nexus-text">No active risk brief yet</p>
+                  <p className="text-xs text-nexus-muted max-w-sm mx-auto leading-relaxed">
+                    Pick a preset on the left or click Stream summary to generate a cited analysis in place.
+                  </p>
+                </div>
+              )
+            ) : (
+              <div className="space-y-0 border-t border-nexus-border pt-3">
+                <div
+                  aria-live="polite"
+                  aria-label="Live AI risk synthesis output"
+                  className="text-[13px] text-nexus-text whitespace-pre-wrap leading-relaxed min-h-[140px] max-h-[380px] overflow-y-auto pr-1"
+                >
+                  {renderTextWithCitations(synthOutput)}
+                  {synthStatus === 'streaming' && (
+                    <span
+                      aria-hidden="true"
+                      className="inline-block w-[2px] h-3.5 ml-0.5 align-middle bg-nexus-accent animate-pulse"
+                    />
+                  )}
+                </div>
+                {synthCitations.length > 0 && (
+                  <div className="mt-3 pt-3 border-t border-nexus-border flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-nexus-muted mr-1">Sources:</span>
+                    {synthCitations.map((cit) => (
                     <button
                       key={cit.evidence_id}
                       type="button"
@@ -959,7 +1228,8 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
             </div>
           )}
         </div>
-      </Card>
+        </div>
+      </div>
 
       {/* Main Split: History + Timeline/Findings */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">

@@ -411,79 +411,77 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
               onOpenSettings={() => setActiveTab('settings')}
             />
 
-            <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
+            <main className="flex-1 overflow-y-auto">
               {!demoGuide.dismissed && (
                 <div
                   aria-label="3-step demo guide"
-                  className="mb-4 max-w-7xl mx-auto rounded-md bg-nexus-surface border border-nexus-border px-3.5 py-2 flex flex-wrap items-center justify-between gap-2"
+                  className="bg-nexus-surface border-b border-nexus-border px-4 sm:px-6 py-2"
                 >
-                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="font-mono uppercase tracking-wider text-nexus-muted mr-1">
-                      Quick Tour
-                    </span>
-                    {[
-                      {
-                        key: 'investigate' as const,
-                        tab: 'investigations' as NavTab,
-                        label: '1. Run AI Investigation',
-                      },
-                      {
-                        key: 'graph' as const,
-                        tab: 'graph' as NavTab,
-                        label: '2. Inspect Risk Graph',
-                      },
-                      {
-                        key: 'scenario' as const,
-                        tab: 'scenarios' as NavTab,
-                        label: '3. Compare Scenarios & Export PDF',
-                      },
-                    ].map((s, idx) => {
-                      const done = demoGuide.steps[s.key];
-                      return (
-                        <React.Fragment key={s.key}>
+                  <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                      <span className="text-[11px] font-medium text-nexus-muted">
+                        Quick tour
+                      </span>
+                      {[
+                        {
+                          key: 'investigate' as const,
+                          tab: 'investigations' as NavTab,
+                          label: '1. Run AI Investigation',
+                        },
+                        {
+                          key: 'graph' as const,
+                          tab: 'graph' as NavTab,
+                          label: '2. Inspect Risk Graph',
+                        },
+                        {
+                          key: 'scenario' as const,
+                          tab: 'scenarios' as NavTab,
+                          label: '3. Compare Scenarios & Export PDF',
+                        },
+                      ].map((s) => {
+                        const done = demoGuide.steps[s.key];
+                        return (
                           <button
+                            key={s.key}
                             type="button"
                             onClick={() => setActiveTab(s.tab)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border transition-colors duration-150 ${
+                            className={`inline-flex items-center gap-1.5 transition-colors duration-150 ${
                               done
-                                ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive-border)] text-nexus-text'
-                                : 'bg-nexus-elevated hover:bg-nexus-hover border-nexus-border text-nexus-muted hover:text-nexus-text'
+                                ? 'text-nexus-text font-medium'
+                                : 'text-nexus-muted hover:text-nexus-accent'
                             }`}
                           >
                             {done && (
                               <CheckCircle2
-                                className="h-3 w-3 text-[var(--status-positive)] shrink-0"
+                                className="h-3.5 w-3.5 text-[var(--status-positive)] shrink-0"
                                 strokeWidth={2}
                               />
                             )}
                             <span>{s.label}</span>
                           </button>
-                          {idx < 2 && (
-                            <span className="text-nexus-muted hidden sm:inline" aria-hidden="true">
-                              →
-                            </span>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                    {demoGuide.steps.investigate &&
-                      demoGuide.steps.graph &&
-                      demoGuide.steps.scenario && (
-                        <span className="ml-1 font-mono text-[10px] text-[var(--status-positive)]">
-                          Tour complete
-                        </span>
-                      )}
+                        );
+                      })}
+                      {demoGuide.steps.investigate &&
+                        demoGuide.steps.graph &&
+                        demoGuide.steps.scenario && (
+                          <span className="text-[11px] font-medium text-[var(--status-positive)]">
+                            Complete
+                          </span>
+                        )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={dismissGuide}
+                      aria-label="Dismiss demo guide"
+                      className="p-1 rounded text-nexus-muted hover:text-nexus-text hover:bg-nexus-elevated transition-colors duration-150"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={dismissGuide}
-                    aria-label="Dismiss demo guide"
-                    className="p-1 rounded text-nexus-muted hover:text-nexus-text hover:bg-nexus-elevated transition-colors duration-150"
-                  >
-                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </button>
                 </div>
               )}
+
+              <div className="p-4 sm:p-6">
 
               {serverState === 'waking' && (
                 <div
@@ -584,6 +582,7 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
                   )}
                 </Suspense>
               </ErrorBoundary>
+              </div>
             </main>
           </div>
 
