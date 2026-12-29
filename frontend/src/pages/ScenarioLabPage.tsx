@@ -16,7 +16,7 @@ import {
   Card,
   ErrorBanner,
   Input,
-  LoadingState,
+  ScenarioSkeleton,
   ResponsiveTable,
   Select,
   StatCard,
@@ -372,7 +372,7 @@ export const ScenarioLabPage: React.FC<ScenarioLabPageProps> = ({ onSendToReport
         </form>
       </Card>
 
-      {loading && <LoadingState message="Executing deterministic stress test..." />}
+      {loading && <ScenarioSkeleton />}
 
       {/* Step 3: Results & Propagation */}
       {result && (
@@ -418,9 +418,10 @@ export const ScenarioLabPage: React.FC<ScenarioLabPageProps> = ({ onSendToReport
                         color: chartTheme.tooltipText,
                         fontSize: 12,
                         borderRadius: 8,
+                        fontVariantNumeric: 'tabular-nums',
                       }}
                     />
-                    <Legend />
+                    <Legend wrapperStyle={{ paddingTop: 8, fontSize: 11 }} />
                     <Bar dataKey="Baseline" fill={chartTheme.primary} radius={[4, 4, 0, 0]} />
                     <Bar dataKey="Stressed" fill={chartTheme.critical} radius={[4, 4, 0, 0]} />
                   </BarChart>

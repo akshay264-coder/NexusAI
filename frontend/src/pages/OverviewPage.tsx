@@ -115,7 +115,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
 
       {/* Executive Header Strip */}
       <div
-        className="rounded-lg bg-nexus-surface border border-nexus-border px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+        className="rounded-xl bg-nexus-surface border border-nexus-border px-5 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
       >
         <div className="space-y-1 min-w-0">
           <div className="text-[11px] font-mono text-nexus-muted uppercase tracking-wider">
@@ -207,13 +207,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
           ) : (
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={supplierChartData} margin={{ top: 8, right: 12, left: -12, bottom: 20 }}>
+                <BarChart data={supplierChartData} margin={{ top: 8, right: 12, left: -12, bottom: 28 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                   <XAxis
                     dataKey="name"
                     tick={{ fill: chartTheme.axisTick, fontSize: 10 }}
                     interval={0}
-                    angle={-12}
+                    angle={-15}
                     textAnchor="end"
                   />
                   <YAxis tick={{ fill: chartTheme.axisTick, fontSize: 11 }} />
@@ -224,6 +224,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
                       color: chartTheme.tooltipText,
                       fontSize: 12,
                       borderRadius: 8,
+                      fontVariantNumeric: 'tabular-nums',
                     }}
                   />
                   <Bar dataKey="criticality" name="Criticality Score" fill={chartTheme.primary} radius={[4, 4, 0, 0]} />
@@ -259,6 +260,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
                       color: chartTheme.tooltipText,
                       fontSize: 12,
                       borderRadius: 8,
+                      fontVariantNumeric: 'tabular-nums',
                     }}
                   />
                   <Bar dataKey="daysOfSupply" name="Days of Supply" fill={chartTheme.positive} radius={[4, 4, 0, 0]} />

@@ -9,7 +9,7 @@ import ReactFlow, {
   Position,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { RefreshCw, Search, GitBranch, Eye } from 'lucide-react';
+import { RefreshCw, Search, GitBranch, Eye, RotateCcw, Crosshair } from 'lucide-react';
 import { api } from '../services/api';
 import { GraphEdge, GraphNode, GraphTopology, TraversalResult } from '../types';
 import {
@@ -60,9 +60,15 @@ const COLUMN_ORDER: Record<string, number> = {
 
 interface KnowledgeGraphPageProps {
   refreshVersion?: number;
+  onInvestigateEntity?: (entity: { id: string; name: string; nodeType: string }) => void;
+  onInspectGraph?: () => void;
 }
 
-export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshVersion = 0 }) => {
+export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
+  refreshVersion = 0,
+  onInvestigateEntity,
+  onInspectGraph,
+}) => {
   const { theme, chartTheme } = useTheme();
   const { pushToast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -135,6 +141,56 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
     return ids;
   }, [traceResult]);
 
+  // Client-side 2-hop downstream blast-radius BFS from selectedNode
+  const blastRadius = useMemo(() => {
+    const hopByNode = new Map<string, number>();
+    const edgeSet = new Set<string>();
+    if (!topology || !selectedNode) {
+      return { hopByNode, edgeSet, hop1Count: 0, hop2Count: 0, totalImpacted: 0 };
+    }
+    hopByNode.set(selectedNode.id, 0);
+    const queue: Array<{ id: string; depth: number }> = [{ id: selectedNode.id, depth: 0 }];
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      if (curr.depth >= 2) continue;
+      for (const e of topology.edges) {
+        if (e.source_id === curr.id) {
+          edgeSet.add(e.id);
+          const nextDepth = curr.depth + 1;
+          const prev = hopByNode.get(e.target_id);
+          if (prev === undefined || nextDepth < prev) {
+            hopByNode.set(e.target_id, nextDepth);
+            queue.push({ id: e.target_id, depth: nextDepth });
+          }
+        }
+      }
+    }
+    let hop1Count = 0;
+    let hop2Count = 0;
+    hopByNode.forEach((depth) => {
+      if (depth === 1) hop1Count += 1;
+      else if (depth === 2) hop2Count += 1;
+    });
+    return { hopByNode, edgeSet, hop1Count, hop2Count, totalImpacted: hop1Count + hop2Count };
+  }, [topology, selectedNode]);
+
+  const handleResetFocus = () => {
+    setSelectedNode(null);
+    setSelectedEdge(null);
+    setTraceResult(null);
+    if (viewMode === 'focus') setViewMode('overview');
+  };
+
+  const deriveRiskLevel = (node: GraphNode): string => {
+    const attrs = node.attributes || {};
+    const raw =
+      attrs.risk_level ??
+      attrs.criticality_tier ??
+      (attrs.single_source === true ? 'HIGH' : null);
+    if (raw) return String(raw).toUpperCase();
+    return 'Not rated';
+  };
+
   const { flowNodes, flowEdges, nodeTypes, relTypes } = useMemo(() => {
     if (!topology) {
       return { flowNodes: [], flowEdges: [], nodeTypes: [] as string[], relTypes: [] as string[] };
@@ -169,13 +225,46 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
     const visibleIds = new Set(filteredNodes.map((n) => n.id));
 
     const isDark = theme === 'dark';
+    const hasBlastSelection = Boolean(selectedNode);
     const colCounters: Record<number, number> = {};
     const rfNodes: Node[] = filteredNodes.map((n) => {
       const col = COLUMN_ORDER[n.node_type] ?? 3;
       const row = colCounters[col] ?? 0;
       colCounters[col] = row + 1;
-      const isHighlighted = highlightedNodeIds.has(n.id) || selectedNode?.id === n.id;
+      const hopDepth = blastRadius.hopByNode.get(n.id);
+      const isTraceHit = highlightedNodeIds.has(n.id);
+      const isOrigin = hopDepth === 0;
+      const isHop1 = hopDepth === 1;
+      const isHop2 = hopDepth === 2;
+      const isActive = isOrigin || isHop1 || isHop2 || isTraceHit;
+      const shouldDim = hasBlastSelection && !isActive;
       const categoryColor = NODE_TYPE_COLORS[n.node_type] || chartTheme.primary;
+      const borderColor = isOrigin
+        ? '#E11D48'
+        : isHop1
+        ? '#D97706'
+        : isHop2
+        ? '#F43F5E'
+        : isTraceHit
+        ? chartTheme.primary
+        : isDark
+        ? '#3F3F46'
+        : '#E4E4E7';
+      const bgColor = isOrigin
+        ? isDark
+          ? 'rgba(225, 29, 72, 0.22)'
+          : '#FFF1F2'
+        : isHop1
+        ? isDark
+          ? 'rgba(217, 119, 6, 0.20)'
+          : '#FFFBEB'
+        : isHop2
+        ? isDark
+          ? 'rgba(244, 63, 94, 0.16)'
+          : '#FFF1F2'
+        : isDark
+        ? '#111113'
+        : '#FFFFFF';
       return {
         id: n.id,
         position: { x: col * 245, y: row * 86 },
@@ -185,10 +274,13 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
           label: (
             <div className="text-left">
               <div
-                className="text-[9px] font-mono font-semibold uppercase tracking-wide"
-                style={{ color: isHighlighted && isDark ? '#F4F4F5' : isDark ? '#A1A1AA' : categoryColor }}
+                className="flex items-center justify-between gap-1 text-[9px] font-mono font-semibold uppercase tracking-wide"
+                style={{ color: isOrigin ? '#E11D48' : isHop1 ? '#D97706' : isHop2 ? '#F43F5E' : isDark ? '#A1A1AA' : categoryColor }}
               >
-                {n.node_type}
+                <span>{n.node_type}</span>
+                {isOrigin && <span>ORIGIN</span>}
+                {isHop1 && <span>+1 HOP</span>}
+                {isHop2 && <span>+2 HOP</span>}
               </div>
               <div
                 className="text-[11px] font-medium truncate max-w-[165px]"
@@ -200,26 +292,16 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
           ),
         },
         style: {
-          background: isHighlighted
-            ? isDark
-              ? '#27272A'
-              : '#F4F4F5'
-            : isDark
-            ? '#111113'
-            : '#FFFFFF',
-          borderTop: isHighlighted
-            ? `1.5px solid ${isDark ? '#F4F4F5' : '#18181B'}`
-            : `1px solid ${isDark ? '#3F3F46' : '#E4E4E7'}`,
-          borderRight: isHighlighted
-            ? `1.5px solid ${isDark ? '#F4F4F5' : '#18181B'}`
-            : `1px solid ${isDark ? '#3F3F46' : '#E4E4E7'}`,
-          borderBottom: isHighlighted
-            ? `1.5px solid ${isDark ? '#F4F4F5' : '#18181B'}`
-            : `1px solid ${isDark ? '#3F3F46' : '#E4E4E7'}`,
-          borderLeft: `3px solid ${categoryColor}`,
+          background: bgColor,
+          borderTop: isActive ? `1.5px solid ${borderColor}` : `1px solid ${borderColor}`,
+          borderRight: isActive ? `1.5px solid ${borderColor}` : `1px solid ${borderColor}`,
+          borderBottom: isActive ? `1.5px solid ${borderColor}` : `1px solid ${borderColor}`,
+          borderLeft: `3.5px solid ${isActive ? borderColor : categoryColor}`,
           borderRadius: '6px',
           padding: '7px 10px',
           width: 190,
+          opacity: shouldDim ? 0.2 : 1,
+          transition: 'opacity 150ms ease, border-color 150ms ease',
           boxShadow: 'none',
         },
       };
@@ -233,10 +315,21 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
     );
 
     const rfEdges: Edge[] = filteredEdges.map((e) => {
-      const isHighlighted = highlightedEdgeIds.has(e.id);
+      const isBlastEdge = blastRadius.edgeSet.has(e.id);
+      const isHighlighted = highlightedEdgeIds.has(e.id) || isBlastEdge;
+      const shouldDimEdge = hasBlastSelection && !isHighlighted;
       const isUncertain =
         e.provenance.provenance_type === 'INFERRED' || e.provenance.provenance_type === 'ASSUMED';
       const showLabel = isHighlighted || filteredEdges.length <= 25;
+      const strokeColor = isBlastEdge
+        ? '#E11D48'
+        : highlightedEdgeIds.has(e.id)
+        ? chartTheme.primary
+        : isUncertain
+        ? chartTheme.warning
+        : isDark
+        ? '#475569'
+        : '#94A3B8';
       return {
         id: e.id,
         source: e.source_id,
@@ -245,18 +338,14 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
         animated: isHighlighted,
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          color: isHighlighted ? chartTheme.primary : isUncertain ? chartTheme.warning : chartTheme.axisTick,
+          color: strokeColor,
         },
         style: {
-          stroke: isHighlighted
-            ? chartTheme.primary
-            : isUncertain
-            ? chartTheme.warning
-            : isDark
-            ? '#475569'
-            : '#94A3B8',
+          stroke: strokeColor,
           strokeWidth: isHighlighted ? 2.4 : 1.3,
           strokeDasharray: isUncertain ? '5,4' : undefined,
+          opacity: shouldDimEdge ? 0.2 : 1,
+          transition: 'opacity 150ms ease',
         },
         labelStyle: { fill: isDark ? '#CBD5E1' : '#334155', fontSize: 9, fontWeight: 500 },
         labelBgStyle: { fill: isDark ? '#0B1220' : '#FFFFFF', fillOpacity: 0.9 },
@@ -264,7 +353,7 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
     });
 
     return { flowNodes: rfNodes, flowEdges: rfEdges, nodeTypes: nTypes, relTypes: rTypes };
-  }, [topology, nodeTypeFilter, relTypeFilter, search, viewMode, selectedNode, highlightedNodeIds, highlightedEdgeIds, theme, chartTheme]);
+  }, [topology, nodeTypeFilter, relTypeFilter, search, viewMode, selectedNode, blastRadius, highlightedNodeIds, highlightedEdgeIds, theme, chartTheme]);
 
   if (loading) return <LoadingState message="Loading enterprise knowledge graph..." />;
   if (error && !topology) return <ErrorBanner message={error} onRetry={loadTopology} />;
@@ -349,9 +438,10 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
                   { id: 'trace', label: 'Trace' },
                 ]}
               />
-              {traceResult && (
-                <Button variant="secondary" size="sm" onClick={() => setTraceResult(null)}>
-                  Clear Trace
+              {(traceResult || selectedNode || selectedEdge) && (
+                <Button variant="secondary" size="sm" onClick={handleResetFocus}>
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Reset Focus
                 </Button>
               )}
               <Button size="sm" loading={rebuilding} onClick={handleRebuild}>
@@ -390,7 +480,7 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         <div
           style={{ backgroundColor: chartTheme.graphBg }}
-          className="xl:col-span-2 h-[540px] rounded-lg border border-nexus-border overflow-hidden relative"
+          className="xl:col-span-2 h-[380px] sm:h-[480px] xl:h-[560px] rounded-xl border border-nexus-border overflow-hidden relative"
         >
           <ReactFlow
             nodes={flowNodes}
@@ -400,6 +490,7 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
               const found = topology.nodes.find((n) => n.id === node.id) || null;
               setSelectedNode(found);
               setSelectedEdge(null);
+              onInspectGraph?.();
             }}
             onEdgeClick={(_, edge) => {
               const found = topology.edges.find((e) => e.id === edge.id) || null;
@@ -435,10 +526,58 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({ refreshV
         >
           {selectedNode ? (
             <div className="space-y-4 text-xs">
-              <Button className="w-full" onClick={() => handleTrace(selectedNode.id)}>
-                <GitBranch className="h-3.5 w-3.5" />
-                Trace {traceDirection} paths
-              </Button>
+              {/* Blast-Radius Summary */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-md bg-nexus-elevated border border-nexus-border p-2.5">
+                  <div className="text-[10px] font-mono uppercase text-nexus-muted">Node Type</div>
+                  <div className="text-xs font-semibold text-nexus-text mt-0.5 truncate">
+                    {selectedNode.node_type}
+                  </div>
+                </div>
+                <div className="rounded-md bg-nexus-elevated border border-nexus-border p-2.5">
+                  <div className="text-[10px] font-mono uppercase text-nexus-muted">Risk Level</div>
+                  <div className="text-xs font-semibold text-nexus-text mt-0.5">
+                    {deriveRiskLevel(selectedNode)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-md border border-[#E11D48]/30 bg-[#FFF1F2]/70 dark:bg-[#E11D48]/10 px-3 py-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-mono uppercase tracking-wide text-[#BE123C] dark:text-[#FDA4AF]">
+                    2-Hop Blast Radius
+                  </div>
+                  <div className="text-[11px] text-nexus-muted tabular-nums mt-0.5">
+                    {blastRadius.hop1Count} direct · {blastRadius.hop2Count} 2-hop downstream
+                  </div>
+                </div>
+                <div className="text-lg font-semibold tabular-nums text-[#E11D48] dark:text-[#FB7185]">
+                  {blastRadius.totalImpacted}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {onInvestigateEntity && (
+                  <Button
+                    className="w-full"
+                    onClick={() =>
+                      onInvestigateEntity({
+                        id: selectedNode.id,
+                        name: selectedNode.name,
+                        nodeType: selectedNode.node_type,
+                      })
+                    }
+                  >
+                    <Crosshair className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Investigate this Entity
+                  </Button>
+                )}
+
+                <Button variant="secondary" className="w-full" onClick={() => handleTrace(selectedNode.id)}>
+                  <GitBranch className="h-3.5 w-3.5" />
+                  Trace {traceDirection} paths
+                </Button>
+              </div>
 
               {traceResult && (
                 <div className="p-3 rounded-md bg-nexus-elevated border border-nexus-border text-nexus-text leading-relaxed">

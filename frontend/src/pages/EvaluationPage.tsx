@@ -26,7 +26,7 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
-  LoadingState,
+  EvaluationSkeleton,
   ResponsiveTable,
   Select,
   StatCard,
@@ -181,7 +181,7 @@ export const EvaluationPage: React.FC = () => {
     }
   };
 
-  if (loading) return <LoadingState message="Loading evaluation benchmarks and experiment registry..." />;
+  if (loading) return <EvaluationSkeleton />;
 
   const dsMeta = datasets[0];
   const completedCount = experiments.filter((e) => e.status === 'COMPLETED').length;
@@ -420,9 +420,10 @@ export const EvaluationPage: React.FC = () => {
                       color: chartTheme.tooltipText,
                       fontSize: 12,
                       borderRadius: 8,
+                      fontVariantNumeric: 'tabular-nums',
                     }}
                   />
-                  <Legend />
+                  <Legend wrapperStyle={{ paddingTop: 8, fontSize: 11 }} />
                   <Bar dataKey="NumericalAcc" name="Numerical Acc" fill={chartTheme.primary} radius={[3, 3, 0, 0]} />
                   <Bar dataKey="PathRecall" name="Graph Path Recall" fill={chartTheme.positive} radius={[3, 3, 0, 0]} />
                   <Bar dataKey="Citations" name="Citation Cov" fill={chartTheme.warning} radius={[3, 3, 0, 0]} />

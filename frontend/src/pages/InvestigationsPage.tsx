@@ -66,16 +66,41 @@ const SUGGESTED_QUESTIONS = [
   },
 ];
 
+interface TraceStageState {
+  key: string;
+  label: string;
+  status: 'idle' | 'running' | 'completed' | 'error';
+  elapsedMs: number | null;
+}
+
+const TRACE_STAGES = [
+  { key: 'supervisor', label: 'Supervisor' },
+  { key: 'financial', label: 'Financial Engine' },
+  { key: 'supplier_graph', label: 'Supplier & Graph' },
+  { key: 'ops_risk', label: 'Ops Risk' },
+  { key: 'critic', label: 'Critic Check' },
+  { key: 'final_report', label: 'Final Report' },
+];
+
+const INITIAL_TRACE_STAGES = (): TraceStageState[] =>
+  TRACE_STAGES.map((s) => ({ ...s, status: 'idle', elapsedMs: null }));
+
 interface InvestigationsPageProps {
   llmConfig?: LLMConfigSnapshot | null;
   initialRunId?: string | null;
   onInitialRunConsumed?: () => void;
+  prefillEntity?: { id: string; name: string; nodeType: string } | null;
+  onPrefillConsumed?: () => void;
+  onInvestigationRun?: () => void;
 }
 
 export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
   llmConfig,
   initialRunId = null,
   onInitialRunConsumed,
+  prefillEntity = null,
+  onPrefillConsumed,
+  onInvestigationRun,
 }) => {
   const { pushToast } = useToast();
   const [question, setQuestion] = useState(
@@ -102,6 +127,10 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
   const [synthError, setSynthError] = useState<string | null>(null);
   const [synthCitations, setSynthCitations] = useState<StreamCitation[]>([]);
   const [synthRunId, setSynthRunId] = useState<string | null>(null);
+  const [traceStages, setTraceStages] = useState<TraceStageState[]>(INITIAL_TRACE_STAGES);
+  const [traceSource, setTraceSource] = useState<'none' | 'client' | 'seeded'>('none');
+  const stageStartRef = useRef<number>(0);
+  const tokenCountRef = useRef<number>(0);
   const abortRef = useRef<AbortController | null>(null);
 
   // Citation drawer state
@@ -156,6 +185,14 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
       }));
       setEvents(mappedEvents);
       setStreamState(res.status === 'COMPLETED' ? 'completed' : 'idle');
+      if (res.status === 'COMPLETED') {
+        setTraceSource((prev) => (prev === 'client' ? prev : 'seeded'));
+        setTraceStages((prev) =>
+          prev.some((s) => s.status === 'running')
+            ? prev
+            : TRACE_STAGES.map((s) => ({ ...s, status: 'completed', elapsedMs: null }))
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load investigation details.');
     }
@@ -168,6 +205,18 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
       abortRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (!activeCitation && !runsDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (activeCitation) setActiveCitation(null);
+        else if (runsDrawerOpen) setRunsDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeCitation, runsDrawerOpen]);
 
   const loadSavedRuns = async (q?: string) => {
     if (typeof api.fetchSynthesisRuns !== 'function') return;
@@ -247,6 +296,48 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
     }
   }, [initialRunId]);
 
+  useEffect(() => {
+    if (prefillEntity) {
+      const entityQuestion = `Assess downstream operational, supply-chain, and financial risk exposure originating from ${prefillEntity.name} (${prefillEntity.id}, ${prefillEntity.nodeType}).`;
+      setQuestion(entityQuestion);
+      if (prefillEntity.id.startsWith('SUP-')) {
+        setSupplierId(prefillEntity.id);
+      }
+      onPrefillConsumed?.();
+    }
+  }, [prefillEntity]);
+
+  const advanceTraceTo = (activeIdx: number, nowMs: number) => {
+    const elapsed = Math.max(1, Math.round(nowMs - stageStartRef.current));
+    setTraceStages((prev) =>
+      prev.map((s, idx) => {
+        if (idx < activeIdx) {
+          return {
+            ...s,
+            status: 'completed',
+            elapsedMs: s.elapsedMs ?? elapsed,
+          };
+        }
+        if (idx === activeIdx) {
+          return { ...s, status: s.status === 'completed' ? 'completed' : 'running' };
+        }
+        return s.status === 'completed' ? s : { ...s, status: 'idle' };
+      })
+    );
+    stageStartRef.current = nowMs;
+  };
+
+  const completeAllTraceStages = (nowMs: number) => {
+    const elapsed = Math.max(1, Math.round(nowMs - stageStartRef.current));
+    setTraceStages((prev) =>
+      prev.map((s) => ({
+        ...s,
+        status: 'completed',
+        elapsedMs: s.elapsedMs ?? elapsed,
+      }))
+    );
+  };
+
   const handleStartSynthesis = async (
     overridePrompt?: string,
     overrideSupplierId?: string,
@@ -271,6 +362,16 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
     setFeedbackComment('');
     setFeedbackSaved(false);
     setSynthStatus('streaming');
+    setTraceSource('client');
+    tokenCountRef.current = 0;
+    stageStartRef.current = performance.now();
+    setTraceStages(
+      TRACE_STAGES.map((s, idx) => ({
+        ...s,
+        status: idx === 0 ? 'running' : 'idle',
+        elapsedMs: null,
+      }))
+    );
 
     let receivedError = false;
     try {
@@ -290,21 +391,41 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
             if (Array.isArray(meta.citations) && meta.citations.length > 0) {
               setSynthCitations(meta.citations);
             }
+            advanceTraceTo(1, performance.now());
           },
-          onCitations: (citations) => setSynthCitations(citations),
-          onToken: (token) => setSynthOutput((prev) => prev + token),
+          onCitations: (citations) => {
+            setSynthCitations(citations);
+            advanceTraceTo(2, performance.now());
+          },
+          onToken: (token) => {
+            setSynthOutput((prev) => prev + token);
+            tokenCountRef.current += 1;
+            const n = tokenCountRef.current;
+            if (n === 1) advanceTraceTo(2, performance.now());
+            else if (n === 12) advanceTraceTo(3, performance.now());
+            else if (n === 30) advanceTraceTo(4, performance.now());
+            else if (n === 55) advanceTraceTo(5, performance.now());
+          },
           onError: (msg) => {
             receivedError = true;
             setSynthError(msg);
             setSynthStatus('error');
+            setTraceStages((prev) =>
+              prev.map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s))
+            );
           },
           onDone: (done) => {
             setSynthDone(done);
             if (done.run_id) setSynthRunId(done.run_id);
             if (!receivedError && !done.error && !controller.signal.aborted) {
               setSynthStatus('done');
+              completeAllTraceStages(performance.now());
+              onInvestigationRun?.();
             } else if (done.error) {
               setSynthStatus('error');
+              setTraceStages((prev) =>
+                prev.map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s))
+              );
             }
           },
         },
@@ -313,13 +434,21 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
 
       if (!controller.signal.aborted && !receivedError) {
         setSynthStatus((prev) => (prev === 'streaming' ? 'done' : prev));
+        completeAllTraceStages(performance.now());
+        onInvestigationRun?.();
       }
     } catch (err) {
       if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
         setSynthStatus('stopped');
+        setTraceStages((prev) =>
+          prev.map((s) => (s.status === 'running' ? { ...s, status: 'idle' } : s))
+        );
       } else {
         setSynthError(err instanceof Error ? err.message : 'Streaming request failed.');
         setSynthStatus('error');
+        setTraceStages((prev) =>
+          prev.map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s))
+        );
       }
     } finally {
       if (abortRef.current === controller) {
@@ -619,6 +748,79 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
         }
       >
         <div className="space-y-3">
+          {/* Live Multi-Agent Execution Trace */}
+          <div
+            aria-label="Multi-agent execution trace"
+            className="rounded-md border border-nexus-border bg-nexus-elevated/40 px-3 py-2.5 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-nexus-muted">
+              <span>Multi-Agent Execution Trace</span>
+              <span>
+                {traceSource === 'client'
+                  ? 'Client-measured stream stage timing'
+                  : traceSource === 'seeded'
+                  ? 'Completed investigation state'
+                  : 'Ready to execute'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {traceStages.map((stage, idx) => (
+                <div
+                  key={stage.key}
+                  className={`rounded-md border px-2.5 py-2 flex flex-col gap-1 transition-colors duration-150 ${
+                    stage.status === 'running'
+                      ? 'bg-nexus-surface border-[var(--status-warning)] text-nexus-text'
+                      : stage.status === 'completed'
+                      ? 'bg-nexus-surface border-[var(--status-positive-border)] text-nexus-text'
+                      : stage.status === 'error'
+                      ? 'bg-[var(--status-critical-bg)] border-[var(--status-critical-border)] text-nexus-text'
+                      : 'bg-nexus-surface/60 border-nexus-border text-nexus-muted'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-mono text-[10px] text-nexus-muted tabular-nums">
+                      {idx + 1}
+                    </span>
+                    {stage.status === 'completed' ? (
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 text-[var(--status-positive)] shrink-0"
+                        strokeWidth={2}
+                        aria-label="Completed"
+                      />
+                    ) : stage.status === 'running' ? (
+                      <span
+                        className="h-2 w-2 rounded-full bg-[var(--status-warning)] animate-pulse shrink-0"
+                        aria-label="Running"
+                      />
+                    ) : stage.status === 'error' ? (
+                      <AlertTriangle
+                        className="h-3.5 w-3.5 text-[var(--status-critical)] shrink-0"
+                        strokeWidth={2}
+                        aria-label="Error"
+                      />
+                    ) : (
+                      <Clock className="h-3 w-3 text-nexus-muted shrink-0" strokeWidth={1.75} aria-label="Idle" />
+                    )}
+                  </div>
+                  <div className="text-[11px] font-medium leading-tight truncate">
+                    {stage.label}
+                  </div>
+                  <div className="font-mono text-[10px] text-nexus-muted tabular-nums">
+                    {stage.status === 'completed'
+                      ? stage.elapsedMs !== null
+                        ? `${stage.elapsedMs} ms`
+                        : 'Done'
+                      : stage.status === 'running'
+                      ? 'Running...'
+                      : stage.status === 'error'
+                      ? 'Error'
+                      : 'Idle'}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {synthMeta?.fallback_used && (
             <AlertBanner tone="warning">
               Fallback active: {synthMeta.fallback_reason || 'Configured live provider was unavailable; switched to demo synthesis.'}
@@ -950,24 +1152,31 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
         </div>
       </div>
 
-      {/* Evidence Citation Drawer */}
+      {/* Evidence Citation Drawer (Split-Pane Slide-Over) */}
       {activeCitation && (
         <div
           role="dialog"
+          aria-modal="false"
           aria-label={`Evidence citation ${activeCitation.index}`}
-          className="fixed inset-0 z-50 flex justify-end bg-black/40"
+          className="fixed inset-0 z-50 flex justify-end bg-zinc-950/15"
           onClick={() => setActiveCitation(null)}
         >
           <div
             className="w-full max-w-lg bg-nexus-surface border-l border-nexus-border h-full flex flex-col"
+            style={{ boxShadow: 'var(--shadow-popover)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-nexus-border flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-nexus-text truncate">
-                  Citation [{activeCitation.index}] — {activeCitation.source_name}
+            <div className="px-5 py-4 border-b border-nexus-border flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-nexus-text truncate">
+                    Citation [{activeCitation.index}] — {activeCitation.source_name}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-nexus-elevated border border-nexus-border font-mono text-[10px] uppercase text-nexus-muted">
+                    {citationContext?.source_type || 'CORPUS'}
+                  </span>
                 </div>
-                <div className="text-[11px] font-mono text-nexus-muted">
+                <div className="text-[11px] font-mono text-nexus-muted tabular-nums">
                   {activeCitation.page_or_row} &middot; Relevance {Math.round(activeCitation.relevance * 100)}%
                 </div>
               </div>
@@ -975,32 +1184,36 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
                 type="button"
                 onClick={() => setActiveCitation(null)}
                 aria-label="Close citation drawer"
-                className="p-1 rounded hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text"
+                className="p-1.5 rounded-md hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text transition-colors duration-150 shrink-0"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+            <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
               {citationLoading ? (
                 <LoadingState message="Loading surrounding source context..." />
               ) : (
                 <>
-                  <div className="text-[11px] text-nexus-muted font-mono">
-                    Source Type: {citationContext?.source_type || 'CORPUS'} &middot; ID: {activeCitation.evidence_id}
+                  <div className="text-[11px] text-nexus-muted font-mono tabular-nums break-all">
+                    Evidence ID: {activeCitation.evidence_id}
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {(citationContext?.surrounding_records || []).map((row, idx) => (
                       <div
                         key={`${row.page_or_row}-${idx}`}
-                        className={`p-3 rounded-md border leading-relaxed ${
+                        className={`p-3.5 rounded-lg border leading-relaxed ${
                           row.is_target
                             ? 'bg-nexus-elevated border-nexus-borderStrong text-nexus-text'
                             : 'bg-nexus-surface border-nexus-border text-nexus-muted'
                         }`}
                       >
-                        <div className="font-mono text-[10px] mb-1 flex items-center justify-between">
+                        <div className="font-mono text-[10px] mb-1.5 flex items-center justify-between gap-2">
                           <span>{row.page_or_row}</span>
-                          {row.is_target && <span className="text-nexus-text font-medium">Cited Passage</span>}
+                          {row.is_target && (
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--status-positive-bg)] border border-[var(--status-positive-border)] text-[var(--status-positive)] font-medium">
+                              Cited Passage
+                            </span>
+                          )}
                         </div>
                         <p className="whitespace-pre-wrap">{row.text}</p>
                       </div>

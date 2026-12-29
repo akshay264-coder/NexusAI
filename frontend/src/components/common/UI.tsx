@@ -129,18 +129,18 @@ export const Card: React.FC<{
   action?: React.ReactNode;
 }> = ({ children, className = '', title, subtitle, action }) => (
   <section
-    className={`rounded-lg bg-nexus-surface border border-nexus-border ${className}`}
+    className={`rounded-xl bg-nexus-surface border border-nexus-border ${className}`}
   >
     {(title || action) && (
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5 border-b border-nexus-border">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-5 sm:px-6 py-4 border-b border-nexus-border">
         <div className="min-w-0">
-          {title && <h3 className="text-[13px] font-semibold text-nexus-text tracking-tight">{title}</h3>}
+          {title && <h3 className="text-[13px] sm:text-sm font-semibold text-nexus-text tracking-tight">{title}</h3>}
           {subtitle && <p className="text-xs text-nexus-muted mt-0.5 leading-relaxed">{subtitle}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
     )}
-    <div className="p-5">{children}</div>
+    <div className="p-5 sm:p-6">{children}</div>
   </section>
 );
 
@@ -217,14 +217,14 @@ export const StatCard: React.FC<{
   icon?: React.ReactNode;
 }> = ({ label, value, detail, badge, icon }) => (
   <div
-    className="p-4 rounded-lg bg-nexus-surface border border-nexus-border hover:border-nexus-borderStrong transition-colors duration-150 flex flex-col justify-between gap-2 min-w-0"
+    className="h-full p-5 rounded-xl bg-nexus-surface border border-nexus-border hover:border-nexus-borderStrong transition-colors duration-150 flex flex-col justify-between gap-2.5 min-w-0"
   >
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] text-nexus-muted font-medium truncate">{label}</span>
+      <span className="text-[10px] uppercase tracking-wider text-nexus-muted font-medium truncate">{label}</span>
       {icon && <span className="shrink-0 text-nexus-muted">{icon}</span>}
     </div>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <span className="text-[22px] leading-none font-semibold text-nexus-text tabular-nums tracking-tight">{value}</span>
+      <span className="text-2xl leading-none font-semibold text-nexus-text tabular-nums tracking-tight">{value}</span>
       {badge && <StatusBadge status={badge} hideIcon />}
     </div>
     {detail && <p className="text-[11px] text-nexus-muted truncate">{detail}</p>}
@@ -242,9 +242,9 @@ export const ResponsiveTable: React.FC<{
     tabIndex={0}
     role="region"
     aria-label={caption}
-    className={`table-scroll-region rounded-md border border-nexus-border ${className}`}
+    className={`table-scroll-region rounded-lg border border-nexus-border ${className}`}
   >
-    <table className="w-full text-left text-xs border-collapse">{children}</table>
+    <table className="w-full text-left text-xs border-collapse [&_th]:py-2.5 [&_td]:py-2.5 [&_th]:whitespace-nowrap">{children}</table>
   </div>
 );
 
@@ -280,32 +280,59 @@ export const AlertBanner: React.FC<{
 };
 
 export const SkeletonBlock: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div className={`animate-pulse rounded-md bg-nexus-elevated border border-nexus-border ${className}`} aria-hidden="true" />
+  <div className={`nexus-shimmer rounded-lg border border-nexus-border ${className}`} aria-hidden="true" />
 );
 
 export const OverviewSkeleton: React.FC = () => (
-  <div className="space-y-5 max-w-7xl mx-auto" role="status" aria-label="Loading overview workspace">
-    <SkeletonBlock className="h-20 w-full rounded-lg" />
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+  <div className="space-y-6 max-w-7xl mx-auto" role="status" aria-label="Loading overview workspace">
+    <SkeletonBlock className="h-24 w-full rounded-xl" />
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
       {Array.from({ length: 6 }).map((_, i) => (
-        <SkeletonBlock key={i} className="h-24 w-full rounded-lg" />
+        <SkeletonBlock key={i} className="h-28 w-full rounded-xl" />
       ))}
     </div>
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      <SkeletonBlock className="h-72 w-full rounded-lg" />
-      <SkeletonBlock className="h-72 w-full rounded-lg" />
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <SkeletonBlock className="h-72 w-full rounded-xl" />
+      <SkeletonBlock className="h-72 w-full rounded-xl" />
     </div>
+    <SkeletonBlock className="h-44 w-full rounded-xl" />
+  </div>
+);
+
+export const EvaluationSkeleton: React.FC = () => (
+  <div className="space-y-6 max-w-7xl mx-auto" role="status" aria-label="Loading evaluation workspace">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <SkeletonBlock key={i} className="h-28 w-full rounded-xl" />
+      ))}
+    </div>
+    <SkeletonBlock className="h-36 w-full rounded-xl" />
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <SkeletonBlock className="h-80 w-full rounded-xl" />
+      <SkeletonBlock className="h-80 w-full rounded-xl" />
+    </div>
+  </div>
+);
+
+export const ScenarioSkeleton: React.FC = () => (
+  <div className="space-y-5" role="status" aria-label="Running scenario simulation">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <SkeletonBlock key={i} className="h-28 w-full rounded-xl" />
+      ))}
+    </div>
+    <SkeletonBlock className="h-72 w-full rounded-xl" />
   </div>
 );
 
 export const PageSkeleton: React.FC<{ message?: string }> = ({ message = 'Loading intelligence data...' }) => (
   <div className="space-y-4 max-w-7xl mx-auto" role="status" aria-label={message}>
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {Array.from({ length: 4 }).map((_, i) => (
-        <SkeletonBlock key={i} className="h-24 w-full rounded-lg" />
+        <SkeletonBlock key={i} className="h-28 w-full rounded-xl" />
       ))}
     </div>
-    <SkeletonBlock className="h-64 w-full rounded-lg" />
+    <SkeletonBlock className="h-64 w-full rounded-xl" />
     <div className="flex items-center gap-2 text-xs text-nexus-muted">
       <Loader2 className="h-3.5 w-3.5 animate-spin text-nexus-muted" />
       <span>{message}</span>

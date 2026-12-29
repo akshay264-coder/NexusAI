@@ -406,7 +406,7 @@ beforeEach(() => {
 
 describe('NexusAI Frontend Phase 6', () => {
   it('renders Overview dashboard with real API metrics and handles error state', async () => {
-    render(<App />);
+    render(<App initialView="workspace" />);
     await waitFor(
       () => {
         expect(screen.getByText('Cross-Domain Financial & Supply Chain Command')).toBeInTheDocument();
@@ -426,7 +426,7 @@ describe('NexusAI Frontend Phase 6', () => {
   }, 15000);
 
   it('renders Financial metrics and discloses unavailable ROE without treating as zero', async () => {
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Financial Intelligence/i }));
     await waitFor(() => {
       expect(screen.getByText('2.69x')).toBeInTheDocument();
@@ -435,7 +435,7 @@ describe('NexusAI Frontend Phase 6', () => {
   });
 
   it('filters Suppliers by search query and inspects graph dependencies', async () => {
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Supplier Intelligence/i }));
     await waitFor(() => {
       expect(screen.getByText('Kyoto Precision Optics')).toBeInTheDocument();
@@ -447,7 +447,7 @@ describe('NexusAI Frontend Phase 6', () => {
   });
 
   it('loads Knowledge Graph Explorer, selects node, and highlights trace', async () => {
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Knowledge Graph/i }));
     await waitFor(
       () => {
@@ -506,7 +506,7 @@ describe('NexusAI Frontend Phase 6', () => {
       missing_data: [],
     });
 
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Scenario Lab/i }));
     const runScenarioBtn = await screen.findByRole('button', { name: /Run Scenario/i }, { timeout: 5000 });
     fireEvent.click(runScenarioBtn);
@@ -532,7 +532,7 @@ describe('NexusAI Frontend Phase 6', () => {
     });
     vi.mocked(api.runInvestigation).mockResolvedValue({ investigation_id: 'INV-123', status: 'RUNNING' });
 
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
     const startInvBtn = await screen.findByRole('button', { name: /Start Investigation/i }, { timeout: 5000 });
     fireEvent.click(startInvBtn);
@@ -610,11 +610,14 @@ describe('NexusAI Frontend Phase 6', () => {
       execution_errors: [],
     });
 
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Evaluation & Benchmarks/i }));
-    await waitFor(() => {
-      expect(screen.getByText('33')).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('33')).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /Run Benchmark Evaluation/i }));
     await waitFor(() => {
@@ -624,7 +627,7 @@ describe('NexusAI Frontend Phase 6', () => {
   });
 
   it('defaults to light theme, toggles dark mode, and persists preference in localStorage', async () => {
-    render(<App />);
+    render(<App initialView="workspace" />);
     expect(document.documentElement.dataset.theme).toBe('light');
 
     const toggleBtn = screen.getAllByRole('button', { name: /Switch to dark theme/i })[0];
@@ -643,7 +646,7 @@ describe('NexusAI Frontend Phase 6', () => {
   });
 
   it('renders grouped sidebar navigation, supports collapse, and opens Quick Jump command palette', async () => {
-    render(<App />);
+    render(<App initialView="workspace" />);
     expect(screen.getByText('INTELLIGENCE')).toBeInTheDocument();
     expect(screen.getByText('ANALYSIS')).toBeInTheDocument();
     expect(screen.getByText('MANAGEMENT')).toBeInTheDocument();
@@ -673,7 +676,7 @@ describe('NexusAI Frontend Phase 6', () => {
     });
     vi.mocked(api.logout).mockResolvedValueOnce(undefined);
 
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getAllByRole('button', { name: /Sign In/i })[0]);
 
     await waitFor(() => {
@@ -698,7 +701,7 @@ describe('NexusAI Frontend Phase 6', () => {
 
   it('displays loading skeletons cleanly while Overview API calls resolve', async () => {
     vi.mocked(api.fetchFinancialAnalysis).mockImplementationOnce(() => new Promise(() => {}));
-    render(<App />);
+    render(<App initialView="workspace" />);
     await waitFor(
       () => {
         expect(screen.getByRole('status', { name: /Loading overview workspace/i })).toBeInTheDocument();
@@ -726,7 +729,7 @@ describe('NexusAI Frontend Phase 6', () => {
       });
     });
 
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
     const streamBtn = await screen.findByRole('button', { name: /Stream Risk Synthesis/i }, { timeout: 5000 });
     fireEvent.click(streamBtn);
@@ -745,7 +748,7 @@ describe('NexusAI Frontend Phase 6', () => {
   });
 
   it('renders live LLM runtime mode switcher in Header and Settings panel', async () => {
-    render(<App />);
+    render(<App initialView="workspace" />);
     await waitFor(() => {
       expect(api.fetchLLMConfig).toHaveBeenCalled();
     });
@@ -785,7 +788,7 @@ describe('NexusAI Frontend Phase 6', () => {
       status: 'ingested',
     });
 
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Data Sources/i }));
     const fileInput = await screen.findByLabelText(/Select file for live ingestion preview/i);
     const csvFile = new File(['supplier_id,supplier_name,region\nSUP-9,Alpha Fab,Japan'], 'vendors.csv', { type: 'text/csv' });
@@ -929,7 +932,7 @@ describe('NexusAI Frontend Phase 6', () => {
     URL.revokeObjectURL = vi.fn();
 
     try {
-      render(<App />);
+      render(<App initialView="workspace" />);
       fireEvent.click(screen.getByRole('button', { name: /Scenario Lab/i }));
       const cmpBtn = await screen.findByRole('button', { name: /Compare Two Snapshots/i });
       fireEvent.click(cmpBtn);
@@ -940,7 +943,7 @@ describe('NexusAI Frontend Phase 6', () => {
       });
 
       fireEvent.click(screen.getByRole('button', { name: /Send to Reports/i }));
-      const pdfBtn = await screen.findByRole('button', { name: /Export PDF/i });
+      const pdfBtn = await screen.findByRole('button', { name: /^Export PDF$/i });
       fireEvent.click(pdfBtn);
       await waitFor(() => {
         expect(api.exportReport).toHaveBeenCalledWith(expect.objectContaining({ format: 'pdf' }));
@@ -990,7 +993,7 @@ describe('NexusAI Frontend Phase 6', () => {
     URL.revokeObjectURL = vi.fn();
 
     try {
-      render(<App />);
+      render(<App initialView="workspace" />);
       fireEvent.click(screen.getAllByRole('button', { name: /Sign In/i })[0]);
       fireEvent.change(screen.getByLabelText(/Work Email/i), { target: { value: 'admin@nexusai.local' } });
       fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'AdminPass!2026' } });
@@ -1046,7 +1049,7 @@ describe('NexusAI Frontend Phase 6', () => {
         },
       });
 
-    render(<App />);
+    render(<App initialView="workspace" />);
     const banner = await screen.findByText(/Waking up demo server/i);
     expect(banner).toBeInTheDocument();
 
@@ -1073,7 +1076,7 @@ describe('NexusAI Frontend Phase 6', () => {
       },
     });
 
-    render(<App />);
+    render(<App initialView="workspace" />);
     fireEvent.click(screen.getAllByRole('button', { name: /Sign In/i })[0]);
     const demoBtn = await screen.findByRole('button', { name: /Use Demo Account \(Analyst\)/i });
     fireEvent.click(demoBtn);
@@ -1081,6 +1084,211 @@ describe('NexusAI Frontend Phase 6', () => {
     await waitFor(() => {
       expect(api.demoLogin).toHaveBeenCalledTimes(1);
       expect(screen.getByText(/demo@nexusai\.local/i)).toBeInTheDocument();
+    });
+  });
+
+  it('renders LandingView motto, 4-step architecture flow, and verified results proof strip for unauthenticated visitors', async () => {
+    render(<App />);
+    expect(
+      screen.getByText(/Multi-Agent Decision Intelligence · RAG \+ Knowledge Graph/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        name: /Enterprise Risk & Financial Analytics — With Zero LLM Math Guesswork\./i,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Ingest & Resolve')).toBeInTheDocument();
+    expect(screen.getByText('Deterministic Engines')).toBeInTheDocument();
+    expect(screen.getByText('Multi-Agent + Critic')).toBeInTheDocument();
+    expect(screen.getByText('Executive Output')).toBeInTheDocument();
+    expect(screen.getByText('0.36 → 0.97')).toBeInTheDocument();
+    expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.getByText('38 Nodes · 59 Edges')).toBeInTheDocument();
+    expect(screen.getByText('103 Automated Tests')).toBeInTheDocument();
+  });
+
+  it('launches live workspace immediately via demoLogin() when clicking Launch Live Workspace', async () => {
+    vi.mocked(api.fetchBootstrapStatus).mockResolvedValue({
+      needs_bootstrap: false,
+      demo_login_enabled: true,
+    });
+    vi.mocked(api.demoLogin).mockResolvedValueOnce({
+      access_token: 'demo-landing-tok',
+      refresh_token: 'demo-landing-ref',
+      user: {
+        id: 'demo-landing-1',
+        email: 'demo@nexusai.local',
+        full_name: 'Demo Analyst',
+        role: 'ANALYST',
+        permissions: ['investigations:read', 'investigations:write'],
+      },
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Launch Live Workspace \(Instant Demo\)/i }));
+
+    await waitFor(() => {
+      expect(api.demoLogin).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/demo@nexusai\.local/i)).toBeInTheDocument();
+    });
+  });
+
+  it('opens AuthModal when clicking Sign in on LandingView', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^Sign in$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Sign In to NexusAI/i)).toBeInTheDocument();
+    });
+  });
+
+  it('falls back to opening AuthModal when demo_login_enabled is false on LandingView', async () => {
+    vi.mocked(api.fetchBootstrapStatus).mockResolvedValue({
+      needs_bootstrap: false,
+      demo_login_enabled: false,
+    });
+
+    render(<App />);
+    const cta = await screen.findByRole('button', { name: /Sign in to Workspace/i });
+    fireEvent.click(cta);
+
+    await waitFor(() => {
+      expect(api.demoLogin).not.toHaveBeenCalled();
+      expect(screen.getByText(/Sign In to NexusAI/i)).toBeInTheDocument();
+    });
+  });
+
+  it('renders 6-stage Multi-Agent Execution Trace and completes stages during stream synthesis', async () => {
+    vi.mocked(api.streamLLM).mockImplementationOnce(async (_payload, handlers) => {
+      handlers.onMeta?.({ mode: 'demo', provider: 'demo-deterministic', model: 'demo-v1', is_demo_mode: true });
+      handlers.onToken('Risk ');
+      handlers.onToken('summary');
+      handlers.onDone?.({ done: true, provider: 'demo-deterministic', model: 'demo-v1', is_demo_mode: true });
+    });
+
+    render(<App initialView="workspace" />);
+    fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
+    const trace = await screen.findByLabelText(/Multi-agent execution trace/i, undefined, { timeout: 5000 });
+    for (const stage of ['Supervisor', 'Financial Engine', 'Supplier & Graph', 'Ops Risk', 'Critic Check', 'Final Report']) {
+      expect(trace).toHaveTextContent(stage);
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /Stream Risk Synthesis/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Client-measured stream stage timing/i)).toBeInTheDocument();
+      expect(screen.getAllByLabelText('Completed').length).toBeGreaterThanOrEqual(6);
+    });
+  });
+
+  it('shows 2-hop blast-radius summary, Reset Focus, and Investigate this Entity handoff on KnowledgeGraphPage', async () => {
+    render(<App initialView="workspace" />);
+    fireEvent.click(screen.getByRole('button', { name: /Knowledge Graph/i }));
+    const nodeEl = await screen.findByText('Pacific Silicon Foundry', undefined, { timeout: 5000 });
+    fireEvent.click(nodeEl);
+
+    await waitFor(() => {
+      expect(screen.getByText(/2-Hop Blast Radius/i)).toBeInTheDocument();
+      expect(screen.getByText(/1 direct · 0 2-hop downstream/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Reset Focus/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Investigate this Entity/i }));
+    const promptBox = await screen.findByLabelText(/Business Risk Question/i, undefined, { timeout: 5000 });
+    expect((promptBox as HTMLTextAreaElement).value).toContain('Pacific Silicon Foundry');
+  });
+
+  it('shows dismissible 3-step Demo Guide inside workspace only and persists dismissal in localStorage', async () => {
+    localStorage.removeItem('nexusai_demo_guide_v1');
+
+    // Absent on LandingView
+    const { unmount } = render(<App />);
+    expect(screen.queryByLabelText(/3-step demo guide/i)).not.toBeInTheDocument();
+    unmount();
+
+    // Visible in authenticated workspace, marks steps complete, and persists dismissal
+    const view = render(<App initialView="workspace" />);
+    expect(screen.getByLabelText(/3-step demo guide/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /2\. Inspect Risk Graph/i }));
+    await waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem('nexusai_demo_guide_v1') || '{}');
+      expect(saved?.steps?.graph).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Dismiss demo guide/i }));
+    expect(screen.queryByLabelText(/3-step demo guide/i)).not.toBeInTheDocument();
+    view.unmount();
+
+    // Stays hidden on next mount
+    render(<App initialView="workspace" />);
+    expect(screen.queryByLabelText(/3-step demo guide/i)).not.toBeInTheDocument();
+  });
+
+  it('defaults document theme to light when no preference is stored in localStorage', async () => {
+    localStorage.removeItem('nexusai_theme');
+    render(<App />);
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe('light');
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
+    });
+  });
+
+  it('opens Evidence Citation slide-over drawer with source badge and closes on Escape key', async () => {
+    vi.mocked(api.streamLLM).mockImplementationOnce(async (_payload, handlers) => {
+      const cit = {
+        index: 1,
+        evidence_id: 'EVID-ESC-1',
+        source_id: 'SRC-ESC-1',
+        source_name: 'q4_risk_memo.txt',
+        page_or_row: 'Row 2',
+        excerpt: 'Critical single-source wafer exposure confirmed.',
+        relevance: 0.94,
+      };
+      handlers.onMeta?.({
+        mode: 'demo',
+        provider: 'demo-deterministic',
+        model: 'demo-v1',
+        is_demo_mode: true,
+        citations: [cit],
+      });
+      handlers.onCitations?.([cit]);
+      handlers.onToken('Wafer risk identified [1].');
+      handlers.onDone?.({
+        done: true,
+        provider: 'demo-deterministic',
+        model: 'demo-v1',
+        is_demo_mode: true,
+      });
+    });
+    vi.mocked(api.fetchEvidenceContext).mockResolvedValueOnce({
+      evidence_id: 'EVID-ESC-1',
+      source_id: 'SRC-ESC-1',
+      source_name: 'q4_risk_memo.txt',
+      source_type: 'RISK_MEMO',
+      page_or_row: 'Row 2',
+      excerpt: 'Critical single-source wafer exposure confirmed.',
+      full_text: 'Critical single-source wafer exposure confirmed.',
+      surrounding_records: [
+        { page_or_row: 'Row 2', text: 'Critical single-source wafer exposure confirmed.', is_target: true },
+      ],
+    });
+
+    render(<App initialView="workspace" />);
+    fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
+    const streamBtn = await screen.findByRole('button', { name: /Stream Risk Synthesis/i }, { timeout: 5000 });
+    fireEvent.click(streamBtn);
+
+    const citBtns = await screen.findAllByRole('button', { name: /\[1\]/i });
+    fireEvent.click(citBtns[0]);
+
+    const dialog = await screen.findByRole('dialog', { name: /Evidence citation 1/i });
+    expect(dialog).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('RISK_MEMO')).toBeInTheDocument();
+      expect(screen.getByText('Critical single-source wafer exposure confirmed.')).toBeInTheDocument();
+    });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Evidence citation 1/i })).not.toBeInTheDocument();
     });
   });
 });

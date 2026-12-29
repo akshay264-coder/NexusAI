@@ -26,7 +26,7 @@ Measured on `nexus_benchmark_v1` (33 synthetic cases, `top_k = 3`, **Demo / Dete
 | **Graph Path Recall / Precision (Config D)** | **1.0000 / 0.7429** | Multi-hop `CROSS_DOMAIN` supply → finance traversal |
 | **Retrieval (`P@3 / R@3 / MRR / NDCG`)** | **1.0000 / 1.0000 / 1.0000 / 1.0000** | Controlled fixture corpus (Configs B, C, D) |
 | **Latency — Config D (Median / p95)** | **19.71 ms / 25.98 ms** | In-process deterministic mode (hosted LLM cost/tokens: `N/A`) |
-| **Automated Test Suites** | **76 backend `pytest` · 18 frontend Vitest** | `tsc && vite build` green; CI via `.github/workflows/ci.yml` |
+| **Automated Test Suites** | **76 backend `pytest` · 27 frontend Vitest** | **103 total**; `tsc && vite build` green; CI via `.github/workflows/ci.yml` |
 
 ---
 
@@ -66,7 +66,7 @@ Enterprise Governance (ADMIN RBAC, Immutable Audit Logs, Hot SQLite Backup)
 | **Multi-Agent & Graph** | LangGraph 7-agent orchestration + NetworkX Knowledge Graph | Entity resolution, multi-hop propagation, provenance tags |
 | **Database & Migrations** | SQLAlchemy + Alembic (**`001` → `005_admin_governance_audit`**) | SQLite zero-config default + PostgreSQL 16 compatible |
 | **Security & Governance** | Argon2id, PyJWT rotation/revocation, RBAC (`ADMIN`/`ANALYST`/`VIEWER`) | Audit logs, formula-safe CSV exports, hot `sqlite3.Connection.backup()` |
-| **Automated Tests & CI** | **76 backend `pytest`** + **18 frontend Vitest** + `tsc && vite build` | Automated via `.github/workflows/ci.yml` on `push`/`pull_request` |
+| **Automated Tests & CI** | **76 backend `pytest`** + **27 frontend Vitest** + `tsc && vite build` | Automated via `.github/workflows/ci.yml` on `push`/`pull_request` |
 
 ---
 
