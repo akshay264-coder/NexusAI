@@ -47,22 +47,22 @@ const AGENT_PIPELINE = [
 
 const SUGGESTED_QUESTIONS = [
   {
-    label: '45-Day Taiwan Foundry Shutdown',
-    question: 'What happens to our financial position if our main semiconductor supplier stops deliveries for 45 days?',
+    label: 'Supplier Disruption Revenue Impact',
+    question: 'What happens to our revenue, net income, and liquidity if our main semiconductor supplier halts deliveries for 45 days?',
     supplierId: 'SUP-001',
     days: 45,
   },
   {
-    label: 'Single-Source Battery Exposure',
-    question: 'Assess operational downtime and working capital exposure if Dongguan Lithium Cell halts deliveries for 30 days.',
-    supplierId: 'SUP-005',
+    label: 'Margin Erosion Root Cause',
+    question: 'Analyze gross and operating margin erosion risks from rising component costs and a 30-day logistics delay at SUP-001.',
+    supplierId: 'SUP-001',
     days: 30,
   },
   {
-    label: 'Optics Lead-Time Shock',
-    question: 'Evaluate revenue and safety stock impact if Kyoto Precision Optics experiences a 25-day port delay.',
-    supplierId: 'SUP-002',
-    days: 25,
+    label: 'Single-Source Dependency Risk',
+    question: 'Assess single-source dependency exposure and working capital impact if Dongguan Lithium Cell halts deliveries for 30 days.',
+    supplierId: 'SUP-005',
+    days: 30,
   },
 ];
 
@@ -247,8 +247,15 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
     }
   }, [initialRunId]);
 
-  const handleStartSynthesis = async () => {
-    if (!question.trim() || synthStatus === 'streaming') return;
+  const handleStartSynthesis = async (
+    overridePrompt?: string,
+    overrideSupplierId?: string,
+    overrideDays?: number
+  ) => {
+    const activePrompt = (overridePrompt ?? question).trim();
+    const activeSupplier = overrideSupplierId ?? supplierId;
+    const activeDays = overrideDays ?? durationDays;
+    if (!activePrompt || synthStatus === 'streaming') return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -269,11 +276,11 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
     try {
       await api.streamLLM(
         {
-          prompt: question,
+          prompt: activePrompt,
           include_enterprise_context: true,
           context: {
-            supplier_id: supplierId,
-            disruption_duration_days: durationDays,
+            supplier_id: activeSupplier,
+            disruption_duration_days: activeDays,
           },
         },
         {
@@ -506,6 +513,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
                       setQuestion(preset.question);
                       setSupplierId(preset.supplierId);
                       setDurationDays(preset.days);
+                      handleStartSynthesis(preset.question, preset.supplierId, preset.days);
                     }}
                     className="px-2 py-0.5 rounded bg-nexus-elevated hover:bg-nexus-hover border border-nexus-border text-[11px] text-nexus-muted hover:text-nexus-text transition-colors duration-150"
                   >
@@ -603,7 +611,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
                 <Square className="h-3 w-3 fill-current" /> Stop
               </Button>
             ) : (
-              <Button size="sm" onClick={handleStartSynthesis} disabled={!question.trim()}>
+              <Button size="sm" onClick={() => handleStartSynthesis()} disabled={!question.trim()}>
                 <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} /> Stream Risk Synthesis
               </Button>
             )}

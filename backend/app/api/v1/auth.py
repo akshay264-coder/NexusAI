@@ -1,8 +1,10 @@
+import secrets
 from typing import Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from backend.app.core.audit import record_audit_event
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.models.investigation import User
@@ -52,10 +54,87 @@ class AuthTokenResponse(BaseModel):
     user: dict
 
 
+def _active_admin_count(db: Session) -> int:
+    return (
+        db.query(User)
+        .filter(User.role == UserRole.ADMIN.value, User.is_active.is_(True))
+        .count()
+    )
+
+
+def _issue_auth_response(user: User, response: Response) -> AuthTokenResponse:
+    access_tok, _, _ = create_access_token(user)
+    refresh_tok, _, _ = create_refresh_token(user)
+
+    response.set_cookie(
+        key="nexus_access_token",
+        value=access_tok,
+        httponly=True,
+        samesite="lax",
+        secure=settings.COOKIE_SECURE,
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+    response.set_cookie(
+        key="nexus_refresh_token",
+        value=refresh_tok,
+        httponly=True,
+        samesite="lax",
+        secure=settings.COOKIE_SECURE,
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+    )
+
+    return AuthTokenResponse(
+        access_token=access_tok,
+        refresh_token=refresh_tok,
+        expires_in_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        user={
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "role": user.role,
+            "permissions": ROLE_PERMISSIONS.get(user.role, []),
+        },
+    )
+
+
 @router.get("/bootstrap-status")
 def get_bootstrap_status(db: Session = Depends(get_db)):
-    """Report whether the system awaits first-time administrator registration."""
-    return {"needs_bootstrap": db.query(User).count() == 0}
+    """Report whether the system awaits first-time administrator registration and if demo login is enabled."""
+    return {
+        "needs_bootstrap": db.query(User).count() == 0,
+        "demo_login_enabled": bool(settings.NEXUS_DEMO_MODE),
+    }
+
+
+@router.post("/demo-login", response_model=AuthTokenResponse)
+def demo_login(
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Issue a non-admin ANALYST demo session strictly when NEXUS_DEMO_MODE is enabled."""
+    if not settings.NEXUS_DEMO_MODE:
+        raise HTTPException(
+            status_code=403,
+            detail="Demo account login is disabled when NEXUS_DEMO_MODE is false.",
+        )
+
+    demo_email = "demo@nexusai.local"
+    user = db.query(User).filter(User.email == demo_email).first()
+    if not user:
+        user = User(
+            email=demo_email,
+            full_name="Demo Analyst",
+            hashed_password=hash_password(secrets.token_urlsafe(32)),
+            role=UserRole.ANALYST.value,
+            is_active=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    elif not user.is_active:
+        raise HTTPException(status_code=403, detail="Demo account is disabled.")
+
+    return _issue_auth_response(user, response)
 
 
 @router.post("/register", status_code=201)
@@ -115,38 +194,7 @@ def login_user(
     if not user.is_active:
         raise HTTPException(status_code=403, detail="User account is disabled.")
 
-    access_tok, _, _ = create_access_token(user)
-    refresh_tok, _, _ = create_refresh_token(user)
-
-    response.set_cookie(
-        key="nexus_access_token",
-        value=access_tok,
-        httponly=True,
-        samesite="lax",
-        secure=settings.COOKIE_SECURE,
-        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-    )
-    response.set_cookie(
-        key="nexus_refresh_token",
-        value=refresh_tok,
-        httponly=True,
-        samesite="lax",
-        secure=settings.COOKIE_SECURE,
-        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
-    )
-
-    return AuthTokenResponse(
-        access_token=access_tok,
-        refresh_token=refresh_tok,
-        expires_in_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        user={
-            "id": user.id,
-            "email": user.email,
-            "full_name": user.full_name,
-            "role": user.role,
-            "permissions": ROLE_PERMISSIONS.get(user.role, []),
-        },
-    )
+    return _issue_auth_response(user, response)
 
 
 @router.post("/refresh", response_model=AuthTokenResponse)
@@ -176,38 +224,7 @@ def refresh_tokens(
     # Rotate refresh token
     revoke_token_jti(db, jti, "refresh", int(claims["exp"]))
 
-    access_tok, _, _ = create_access_token(user)
-    new_refresh_tok, _, _ = create_refresh_token(user)
-
-    response.set_cookie(
-        key="nexus_access_token",
-        value=access_tok,
-        httponly=True,
-        samesite="lax",
-        secure=settings.COOKIE_SECURE,
-        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-    )
-    response.set_cookie(
-        key="nexus_refresh_token",
-        value=new_refresh_tok,
-        httponly=True,
-        samesite="lax",
-        secure=settings.COOKIE_SECURE,
-        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
-    )
-
-    return AuthTokenResponse(
-        access_token=access_tok,
-        refresh_token=new_refresh_tok,
-        expires_in_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        user={
-            "id": user.id,
-            "email": user.email,
-            "full_name": user.full_name,
-            "role": user.role,
-            "permissions": ROLE_PERMISSIONS.get(user.role, []),
-        },
-    )
+    return _issue_auth_response(user, response)
 
 
 @router.post("/logout")
@@ -261,14 +278,44 @@ def get_me(user: User = Depends(get_current_user)):
 def update_user_role(
     user_id: str,
     payload: RoleUpdateRequest,
-    _: User = Depends(require_roles(UserRole.ADMIN)),
+    admin: User = Depends(require_roles(UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ):
-    """ADMIN-only endpoint to update a user's RBAC role."""
+    """ADMIN-only endpoint to update a user's RBAC role with self/last-admin guardrails and audit logging."""
     target = db.query(User).filter(User.id == user_id).first()
     if not target:
         raise HTTPException(status_code=404, detail="User not found.")
-    target.role = payload.role.value
+
+    new_role = payload.role.value
+    if target.id == admin.id and new_role != UserRole.ADMIN.value:
+        raise HTTPException(status_code=400, detail="You cannot demote your own ADMIN role.")
+
+    if (
+        target.role == UserRole.ADMIN.value
+        and bool(target.is_active)
+        and new_role != UserRole.ADMIN.value
+        and _active_admin_count(db) <= 1
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot demote or deactivate the last remaining active ADMIN account.",
+        )
+
+    prev_role = target.role
+    target.role = new_role
     db.commit()
     db.refresh(target)
+
+    record_audit_event(
+        db,
+        admin,
+        action="user.updated",
+        target_type="user",
+        target_id=target.id,
+        details={
+            "email": target.email,
+            "previous": {"role": prev_role},
+            "updated": {"role": target.role},
+        },
+    )
     return {"id": target.id, "email": target.email, "role": target.role}

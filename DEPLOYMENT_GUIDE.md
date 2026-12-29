@@ -27,7 +27,7 @@ This guide covers local development, Docker Compose deployment, database migrati
    - `ACCESS_TOKEN_EXPIRE_MINUTES`: Short-lived JWT lifetime (default `30`)
    - `REFRESH_TOKEN_EXPIRE_DAYS`: Refresh JWT lifetime (default `7`)
    - `COOKIE_SECURE`: Set `true` behind HTTPS/TLS reverse proxies
-   - `ALLOWED_ORIGINS`: Strict JSON array of allowed frontend origins
+   - `CORS_ORIGINS`: Comma-separated list of allowed frontend origins (e.g. `https://nexusai.vercel.app,http://localhost:3000`); falls back to `ALLOWED_ORIGINS` JSON array if unset
    - `RATE_LIMIT_REQUESTS_PER_MINUTE`: Sliding-window API rate limit per client IP (default `240`)
    - `DEFAULT_LLM_PROVIDER`: `demo` | `openai` | `anthropic` | `ollama`
    - `ALLOW_LIVE_FALLBACK_TO_DEMO`: Keep `false` in production so external LLM failures surface explicitly rather than silently substituting demo output.
@@ -68,11 +68,41 @@ docker compose up -d --build
 Access the UI at `http://localhost:8080` and API health check at `http://localhost:8000/api/v1/health/ready`.
 
 ### Start with PostgreSQL Profile
-1. Add `POSTGRES_PASSWORD=<strong-password>` and `DATABASE_URL=postgresql+psycopg2://nexus:<strong-password>@postgres:5432/nexusai` to `.env` (and ensure `psycopg2-binary` is included in your backend image if switching from SQLite).
+1. Add `POSTGRES_PASSWORD=<strong-password>` and `DATABASE_URL=postgresql+psycopg2://nexus:<strong-password>@postgres:5432/nexusai` to `.env` (`psycopg2-binary>=2.9.9` is already included in `backend/requirements.txt`).
 2. Run:
 ```bash
 docker compose --profile postgres up -d --build
 ```
+
+---
+
+## 4b. Vercel (Frontend) + Render (Backend) Deployment
+
+1. **Deploy Backend on Render (`render.yaml`):**
+   - Connect the repository as a Render Blueprint or Web Service using `render.yaml`.
+   - Render runs `alembic upgrade head` and `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT --workers 1` (`--workers 1` preserves in-process rate limiting, SSE buffers, retriever, and graph state).
+   - Set `CORS_ORIGINS` in the Render dashboard to your deployed Vercel origin (e.g., `https://your-app.vercel.app`).
+   - Note: Render free-tier web services spin down after ~15 min idle (~30–60s cold start; the frontend automatically displays a non-blocking wake-up banner and retries `/api/v1/health`). SQLite on the free tier is ephemeral across restarts — attach a persistent disk or PostgreSQL for durable state.
+2. **Configure Same-Origin Proxy on Vercel (`frontend/vercel.json`):**
+   - Replace `https://nexusai-backend.onrender.com` in `frontend/vercel.json`'s `/api/:path*` rewrite (placed **before** the `/(.*)` SPA catch-all) with your live Render backend URL:
+     ```json
+     {
+       "rewrites": [
+         {
+           "source": "/api/:path*",
+           "destination": "https://<your-service>.onrender.com/api/:path*"
+         },
+         {
+           "source": "/(.*)",
+           "destination": "/index.html"
+         }
+       ]
+     }
+     ```
+   - Keeping API traffic on the same Vercel origin ensures `samesite="lax"` `HttpOnly` cookies **and** `EventSource` SSE streams (`/api/v1/investigations/{id}/stream`) work seamlessly without cross-site cookie blocks.
+   - *(Optional direct-origin setup)*: If you prefer calling the backend directly without the Vercel rewrite, set `VITE_API_BASE_URL=https://<your-service>.onrender.com` in Vercel and set `CORS_ORIGINS` on Render to your exact Vercel domain. Standard `fetch` requests will authenticate via `Authorization: Bearer`, though `EventSource` SSE streaming still prefers the same-origin rewrite.
+3. **One-Click Demo Access:**
+   - When `NEXUS_DEMO_MODE=true`, `POST /api/v1/auth/demo-login` lets visitors sign in via **Use Demo Account (Analyst)** in the Sign In modal as a non-admin `ANALYST` (`demo@nexusai.local`) with a random server-generated Argon2id password (no secrets bundled in frontend code). Admin governance routes remain protected.
 
 ---
 

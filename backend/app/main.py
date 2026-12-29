@@ -43,6 +43,13 @@ try:
 except Exception:
     pass
 
+# Idempotently seed flagship demo investigation & scenario snapshots on fresh Demo Mode DB
+try:
+    from backend.app.core.seed_demo import seed_demo_data_if_empty
+    seed_demo_data_if_empty()
+except Exception:
+    pass
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,

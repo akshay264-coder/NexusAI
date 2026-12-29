@@ -47,7 +47,10 @@ import {
   TraversalResult,
 } from '../types';
 
-export const API_BASE = '/api/v1';
+const _rawApiBase = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+export const API_BASE = _rawApiBase
+  ? (_rawApiBase.endsWith('/api/v1') ? _rawApiBase : `${_rawApiBase}/api/v1`)
+  : '/api/v1';
 
 const ACCESS_KEY = 'nexus_access_token';
 const REFRESH_KEY = 'nexus_refresh_token';
@@ -315,8 +318,18 @@ export const api = {
     request<AblationComparisonItem[]>('/evaluation/ablations/run', { method: 'POST' }),
 
   // Authentication & RBAC
-  fetchBootstrapStatus: (): Promise<{ needs_bootstrap: boolean }> =>
-    request<{ needs_bootstrap: boolean }>('/auth/bootstrap-status', undefined, false),
+  fetchBootstrapStatus: (): Promise<{ needs_bootstrap: boolean; demo_login_enabled?: boolean }> =>
+    request<{ needs_bootstrap: boolean; demo_login_enabled?: boolean }>('/auth/bootstrap-status', undefined, false),
+
+  demoLogin: async () => {
+    const data = await request<{ access_token: string; refresh_token: string; user: Record<string, unknown> }>(
+      '/auth/demo-login',
+      { method: 'POST' },
+      false
+    );
+    setAuthTokens(data.access_token, data.refresh_token);
+    return data;
+  },
 
   register: (payload: {
     email: string;

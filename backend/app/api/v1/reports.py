@@ -197,7 +197,7 @@ def _render_pdf(
     # Title block (neutral zinc ink, thin bottom rule)
     pdf.set_font("Helvetica", style="B", size=16)
     pdf.set_text_color(24, 24, 27)
-    pdf.multi_cell(0, 8, _latin1_safe(title))
+    pdf.multi_cell(0, 8, _latin1_safe(title), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", size=9)
     pdf.set_text_color(113, 113, 122)
     pdf.cell(0, 6, _latin1_safe(f"Generated: {generated_at}"), new_x="LMARGIN", new_y="NEXT")
@@ -255,7 +255,7 @@ def _render_pdf(
             if not para.strip():
                 pdf.ln(2.5)
             else:
-                pdf.multi_cell(0, 5, _latin1_safe(para))
+                pdf.multi_cell(0, 5, _latin1_safe(para), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
         pdf.ln(4)
 
     # Citations
@@ -267,7 +267,7 @@ def _render_pdf(
         pdf.set_text_color(82, 82, 91)
         for c in citations:
             line = f"[{c.get('index', '?')}] {c.get('source_name', 'source')} ({c.get('page_or_row', '-')}) - {str(c.get('excerpt', ''))[:220]}"
-            pdf.multi_cell(0, 4.5, _latin1_safe(line))
+            pdf.multi_cell(0, 4.5, _latin1_safe(line), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
             pdf.ln(1)
 
     return bytes(pdf.output())

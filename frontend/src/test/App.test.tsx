@@ -43,6 +43,7 @@ vi.mock('../services/api', async () => {
       runScenarioBenchmarks: vi.fn(),
       runAblations: vi.fn(),
       fetchBootstrapStatus: vi.fn(),
+      demoLogin: vi.fn(),
       register: vi.fn(),
       login: vi.fn(),
       logout: vi.fn(),
@@ -1027,5 +1028,59 @@ describe('NexusAI Frontend Phase 6', () => {
       URL.createObjectURL = createUrlOrig;
       URL.revokeObjectURL = revokeUrlOrig;
     }
+  });
+
+  it('shows cold-start wake-up banner when /health fails initially and recovers on retry', async () => {
+    vi.mocked(api.fetchHealth)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({
+        status: 'ok',
+        project: 'NexusAI',
+        version: '1.0.0',
+        demo_mode: true,
+        environment: 'production',
+        services: {
+          database: { status: 'healthy', details: 'SQLite OK' },
+          knowledge_graph: { status: 'healthy', details: 'Graph OK' },
+          llm_engine: { status: 'healthy', details: 'Demo OK' },
+        },
+      });
+
+    render(<App />);
+    const banner = await screen.findByText(/Waking up demo server/i);
+    expect(banner).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry now/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Waking up demo server/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('allows one-click Demo Account (Analyst) login when demo_login_enabled is true', async () => {
+    vi.mocked(api.fetchBootstrapStatus).mockResolvedValue({
+      needs_bootstrap: false,
+      demo_login_enabled: true,
+    });
+    vi.mocked(api.demoLogin).mockResolvedValueOnce({
+      access_token: 'demo-tok',
+      refresh_token: 'demo-ref',
+      user: {
+        id: 'demo-1',
+        email: 'demo@nexusai.local',
+        full_name: 'Demo Analyst',
+        role: 'ANALYST',
+        permissions: ['investigations:read', 'investigations:write'],
+      },
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Sign In/i })[0]);
+    const demoBtn = await screen.findByRole('button', { name: /Use Demo Account \(Analyst\)/i });
+    fireEvent.click(demoBtn);
+
+    await waitFor(() => {
+      expect(api.demoLogin).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/demo@nexusai\.local/i)).toBeInTheDocument();
+    });
   });
 });

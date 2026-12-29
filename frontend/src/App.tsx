@@ -30,6 +30,7 @@ export const App: React.FC = () => {
   const [llmConfig, setLlmConfig] = useState<LLMConfigSnapshot | null>(null);
   const [llmSaving, setLlmSaving] = useState(false);
   const [backendOnline, setBackendOnline] = useState(true);
+  const [serverState, setServerState] = useState<'checking' | 'ready' | 'waking'>('checking');
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -43,35 +44,92 @@ export const App: React.FC = () => {
     title?: string;
   } | null>(null);
 
+  const probeBackendRef = React.useRef<(() => void) | null>(null);
+
   useEffect(() => {
-    api
-      .fetchHealth()
-      .then((h) => {
-        setHealth(h);
-        setBackendOnline(true);
-      })
-      .catch(() => {
-        setBackendOnline(false);
-      });
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempts = 0;
 
-    if (typeof api.fetchLLMConfig === 'function') {
-      api
-        .fetchLLMConfig(true)
-        .then((cfg) => setLlmConfig(cfg))
-        .catch(() => {
-          // leave null if offline
-        });
-    }
+    const loadAuxiliary = () => {
+      if (typeof api.fetchLLMConfig === 'function') {
+        api
+          .fetchLLMConfig(true)
+          .then((cfg) => {
+            if (!cancelled) setLlmConfig(cfg);
+          })
+          .catch(() => {
+            // leave null if offline
+          });
+      }
 
-    if (getStoredAccessToken() && typeof api.fetchMe === 'function') {
+      if (getStoredAccessToken() && typeof api.fetchMe === 'function') {
+        api
+          .fetchMe()
+          .then((u) => {
+            if (!cancelled) {
+              setUser(u as AuthUser);
+              setAuthRequired(false);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) setUser(null);
+          });
+      }
+    };
+
+    const probeHealth = () => {
+      attempts += 1;
+      let timedOut = false;
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        if (!cancelled) {
+          setServerState('waking');
+          setBackendOnline(false);
+        }
+      }, 6000);
+
       api
-        .fetchMe()
-        .then((u) => {
-          setUser(u as AuthUser);
-          setAuthRequired(false);
+        .fetchHealth()
+        .then((h) => {
+          clearTimeout(timeoutId);
+          if (cancelled) return;
+          const wasWaking = timedOut || attempts > 1;
+          setHealth(h);
+          setBackendOnline(true);
+          setServerState('ready');
+          if (retryTimer) {
+            clearTimeout(retryTimer);
+            retryTimer = null;
+          }
+          loadAuxiliary();
+          if (wasWaking) {
+            setSessionVersion((v) => v + 1);
+          }
         })
-        .catch(() => setUser(null));
-    }
+        .catch(() => {
+          clearTimeout(timeoutId);
+          if (cancelled) return;
+          setBackendOnline(false);
+          setServerState('waking');
+          if (attempts < 20 && !retryTimer) {
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
+              probeHealth();
+            }, 4000);
+          }
+        });
+    };
+
+    probeBackendRef.current = () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      probeHealth();
+    };
+
+    probeHealth();
 
     const onAuthRequired = () => setAuthRequired(true);
     const onShortcut = (e: KeyboardEvent) => {
@@ -83,6 +141,8 @@ export const App: React.FC = () => {
     window.addEventListener('nexus:auth-required', onAuthRequired);
     window.addEventListener('keydown', onShortcut);
     return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
       window.removeEventListener('nexus:auth-required', onAuthRequired);
       window.removeEventListener('keydown', onShortcut);
     };
@@ -197,7 +257,31 @@ export const App: React.FC = () => {
             />
 
             <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
-              {authRequired && !user && (
+              {serverState === 'waking' && (
+                <div
+                  role="status"
+                  className="mb-4 max-w-7xl mx-auto rounded-md bg-nexus-elevated border border-nexus-border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2 text-xs text-nexus-text leading-relaxed">
+                    <span
+                      className="h-2 w-2 rounded-full bg-[var(--status-warning)] animate-pulse shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong className="font-semibold">Waking up demo server</strong> — ~30–60s on free tier. Retrying automatically...
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => probeBackendRef.current?.()}
+                  >
+                    Retry now
+                  </Button>
+                </div>
+              )}
+
+              {authRequired && !user && serverState !== 'waking' && (
                 <div className="mb-5 max-w-7xl mx-auto rounded-md bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs text-nexus-text leading-relaxed">
                     <strong className="font-semibold">Authentication Required:</strong> Sign in (or register the initial workspace administrator) to query protected NexusAI endpoints.

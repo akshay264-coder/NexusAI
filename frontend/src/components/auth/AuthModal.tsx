@@ -24,6 +24,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'ADMIN' | 'ANALYST' | 'VIEWER'>('ANALYST');
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
+  const [demoLoginEnabled, setDemoLoginEnabled] = useState(false);
+  const [demoSubmitting, setDemoSubmitting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dlgRef = useRef<HTMLDialogElement | null>(null);
@@ -48,6 +50,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
       .fetchBootstrapStatus()
       .then((res) => {
         setNeedsBootstrap(Boolean(res?.needs_bootstrap));
+        setDemoLoginEnabled(Boolean(res?.demo_login_enabled));
         if (res?.needs_bootstrap) {
           setMode('register');
           setRole('ADMIN');
@@ -55,6 +58,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
       })
       .catch(() => {
         setNeedsBootstrap(false);
+        setDemoLoginEnabled(false);
       });
   }, [open]);
 
@@ -75,6 +79,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
       setError(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    if (typeof api.demoLogin !== 'function') return;
+    setDemoSubmitting(true);
+    setError(null);
+    try {
+      const res = await api.demoLogin();
+      onAuthenticated(res.user as unknown as AuthUser);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Demo sign-in unavailable.');
+    } finally {
+      setDemoSubmitting(false);
     }
   };
 
@@ -188,10 +207,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthentic
             </div>
           )}
 
-          <Button type="submit" loading={submitting} className="w-full py-2.5">
+          <Button type="submit" loading={submitting} disabled={demoSubmitting} className="w-full py-2.5">
             {submitting ? 'Authenticating...' : mode === 'login' ? 'Sign In' : 'Create Account'}
           </Button>
         </form>
+
+        {demoLoginEnabled && (
+          <div className="pt-3 border-t border-nexus-border space-y-2">
+            <Button
+              type="button"
+              variant="secondary"
+              loading={demoSubmitting}
+              disabled={submitting}
+              onClick={handleDemoLogin}
+              className="w-full py-2"
+            >
+              {demoSubmitting ? 'Starting demo session...' : 'Use Demo Account (Analyst)'}
+            </Button>
+            <p className="text-[11px] text-nexus-muted text-center leading-relaxed">
+              Instant non-admin demo access (no password required). Admin settings remain protected.
+            </p>
+          </div>
+        )}
 
         <div className="pt-3 border-t border-nexus-border text-center text-xs text-nexus-muted">
           {mode === 'login' ? (

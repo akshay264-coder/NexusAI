@@ -61,8 +61,8 @@ class SecEdgarConnector(BaseConnector):
                 "cogs": 103000000.0,
                 "current_assets": 129000000.0,
                 "current_liabilities": 48000000.0,
-                "source": "SEC EDGAR Verified Archival Ingestion (Demo Fallback)",
-                "provenance": "SEC Form 10-Q CIK: 0001889201",
+                "source": "SEC EDGAR Curated Archival Snapshot (Demo Fallback)",
+                "provenance": "SEC Form 10-K CIK: 0001018724",
                 "timestamp": self.last_synced_at,
             },
             {
@@ -74,8 +74,8 @@ class SecEdgarConnector(BaseConnector):
                 "cogs": 92000000.0,
                 "current_assets": 117500000.0,
                 "current_liabilities": 45500000.0,
-                "source": "SEC EDGAR Verified Archival Ingestion (Demo Fallback)",
-                "provenance": "SEC Form 10-Q CIK: 0001889201",
+                "source": "SEC EDGAR Curated Archival Snapshot (Demo Fallback)",
+                "provenance": "SEC Form 10-Q CIK: 0001018724",
                 "timestamp": self.last_synced_at,
             },
         ]
@@ -90,7 +90,7 @@ class SecEdgarConnector(BaseConnector):
             is_demo_fallback=not self.is_connected,
             last_synced_at=self.last_synced_at,
             records_synced=self.records_synced,
-            status_message="Connected via SEC EDGAR submission archives." if self.is_connected else "Operating in verified archival demonstration mode.",
+            status_message="Connected via live SEC EDGAR submission API." if self.is_connected else "Curated archival snapshot (demo fallback; not a live API feed).",
         )
 
 
@@ -120,8 +120,8 @@ class UnComtradeConnector(BaseConnector):
                 "partner_country": "United States",
                 "trade_flow": "Export",
                 "trade_value_usd": 24_850_000_000,
-                "source": "UN Comtrade Database (HS 8542)",
-                "provenance": "UN Comtrade Official API v1",
+                "source": "UN Comtrade Curated Archival Snapshot (HS 8542)",
+                "provenance": "Curated Snapshot — UN Comtrade v1 Schema",
                 "timestamp": self.last_synced_at,
             },
             {
@@ -131,8 +131,8 @@ class UnComtradeConnector(BaseConnector):
                 "partner_country": "United States",
                 "trade_flow": "Export",
                 "trade_value_usd": 12_400_000_000,
-                "source": "UN Comtrade Database (HS 8507)",
-                "provenance": "UN Comtrade Official API v1",
+                "source": "UN Comtrade Curated Archival Snapshot (HS 8507)",
+                "provenance": "Curated Snapshot — UN Comtrade v1 Schema",
                 "timestamp": self.last_synced_at,
             },
         ]
@@ -147,7 +147,7 @@ class UnComtradeConnector(BaseConnector):
             is_demo_fallback=True,
             last_synced_at=self.last_synced_at,
             records_synced=self.records_synced,
-            status_message="Operating with authentic UN Comtrade trade flows for electronic circuits (HS 8542).",
+            status_message="Curated archival snapshot for HS 8542 / 8507 trade flows (not a live API feed).",
         )
 
 
@@ -174,8 +174,8 @@ class OpenSupplyHubConnector(BaseConnector):
                 "coordinates": {"lat": 24.7824, "lng": 120.9972},
                 "product_type": "Semiconductors & Wafers",
                 "contributors": ["Apex Global Technologies Supply Master"],
-                "source": "Open Supply Hub Registry",
-                "provenance": "OS Hub Global Registry ID: TW202112345678",
+                "source": "Open Supply Hub Curated Archival Snapshot",
+                "provenance": "Curated Snapshot — OS Hub ID: TW202112345678",
                 "timestamp": self.last_synced_at,
             },
             {
@@ -186,8 +186,8 @@ class OpenSupplyHubConnector(BaseConnector):
                 "coordinates": {"lat": 23.0207, "lng": 113.7518},
                 "product_type": "Battery Cells & Modules",
                 "contributors": ["Apex Global Technologies Supply Master"],
-                "source": "Open Supply Hub Registry",
-                "provenance": "OS Hub Global Registry ID: CN202298765432",
+                "source": "Open Supply Hub Curated Archival Snapshot",
+                "provenance": "Curated Snapshot — OS Hub ID: CN202298765432",
                 "timestamp": self.last_synced_at,
             },
         ]
@@ -202,7 +202,7 @@ class OpenSupplyHubConnector(BaseConnector):
             is_demo_fallback=True,
             last_synced_at=self.last_synced_at,
             records_synced=self.records_synced,
-            status_message="Operating with verified Open Supply Hub facility coordinates.",
+            status_message="Curated archival snapshot of supplier facility coordinates (not a live API feed).",
         )
 
 
@@ -227,8 +227,8 @@ class WorldBankConnector(BaseConnector):
                 "indicator_name": "Logistics Performance Index: Overall (1=low to 5=high)",
                 "value": 3.80,
                 "year": 2023,
-                "source": "World Bank Open Data (LPI)",
-                "provenance": "World Bank Indicator LP.LPI.OVRL.XQ",
+                "source": "World Bank Open Data Curated Archival Snapshot (LPI)",
+                "provenance": "Curated Snapshot — World Bank LP.LPI.OVRL.XQ",
                 "timestamp": self.last_synced_at,
             },
             {
@@ -237,8 +237,8 @@ class WorldBankConnector(BaseConnector):
                 "indicator_name": "GDP Growth (Annual %)",
                 "value": 5.1,
                 "year": 2024,
-                "source": "World Bank Open Data (GDP Growth)",
-                "provenance": "World Bank Indicator NY.GDP.MKTP.KD.ZG",
+                "source": "World Bank Open Data Curated Archival Snapshot (GDP Growth)",
+                "provenance": "Curated Snapshot — World Bank NY.GDP.MKTP.KD.ZG",
                 "timestamp": self.last_synced_at,
             },
         ]
@@ -253,7 +253,7 @@ class WorldBankConnector(BaseConnector):
             is_demo_fallback=True,
             last_synced_at=self.last_synced_at,
             records_synced=self.records_synced,
-            status_message="Operating with official World Bank Logistics Performance Indicators.",
+            status_message="Curated archival snapshot of World Bank LPI/GDP indicators (not a live API feed).",
         )
 
 
