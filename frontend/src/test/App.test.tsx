@@ -1104,7 +1104,7 @@ describe('NexusAI Frontend Phase 6', () => {
     expect(screen.getByText('0.36 → 0.97')).toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
     expect(screen.getByText('38 Nodes · 59 Edges')).toBeInTheDocument();
-    expect(screen.getByText('103 Automated Tests')).toBeInTheDocument();
+    expect(screen.getByText('104 Automated Tests')).toBeInTheDocument();
   });
 
   it('launches live workspace immediately via demoLogin() when clicking Launch Live Workspace', async () => {
@@ -1289,6 +1289,20 @@ describe('NexusAI Frontend Phase 6', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: /Evidence citation 1/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it('guards Launch Live Workspace during cold-start waking state instead of falling back to AuthModal', async () => {
+    vi.mocked(api.fetchHealth).mockRejectedValueOnce(new Error('timeout'));
+
+    render(<App />);
+    await screen.findByText(/Waking up demo server/i);
+    fireEvent.click(screen.getByRole('button', { name: /Launch Live Workspace \(Instant Demo\)/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/still waking up/i);
+      expect(screen.queryByText(/Sign In to NexusAI/i)).not.toBeInTheDocument();
+      expect(api.demoLogin).not.toHaveBeenCalled();
     });
   });
 });

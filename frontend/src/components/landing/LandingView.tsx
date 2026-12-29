@@ -68,9 +68,9 @@ const PROOF_METRICS = [
     detail: 'Pre-seeded supply-chain topology ready on first boot',
   },
   {
-    value: '103 Automated Tests',
+    value: '104 Automated Tests',
     label: 'Continuous Verification',
-    detail: '76 backend pytest + 27 frontend Vitest',
+    detail: '76 backend pytest + 28 frontend Vitest',
   },
 ];
 

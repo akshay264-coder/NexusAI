@@ -228,7 +228,14 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
   };
 
   const handleLaunchDemo = async () => {
-    if (demoLoginEnabled === false) {
+    if (serverState === 'waking') {
+      setDemoError(
+        'Demo server is still waking up (~30–60s on free tier). Retrying automatically...'
+      );
+      probeBackendRef.current?.();
+      return;
+    }
+    if (serverState === 'ready' && demoLoginEnabled === false) {
       setAuthModalOpen(true);
       return;
     }
@@ -248,10 +255,9 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
       } else {
         setServerState('waking');
         setDemoError(
-          err instanceof Error
-            ? `Demo server is not ready yet (${err.message}). If waking on free tier, wait ~30–60s or sign in once ready.`
-            : 'Demo server is still waking up. Please retry in a moment.'
+          'Demo server is waking up (~30–60s on free tier). Retrying automatically...'
         );
+        probeBackendRef.current?.();
       }
     } finally {
       setDemoLaunching(false);

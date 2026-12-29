@@ -142,7 +142,9 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
   }, [traceResult]);
 
   // Client-side 2-hop downstream blast-radius BFS from selectedNode
+  // Excludes structural/geographic metadata edges (e.g. LOCATED_IN) so countries aren't counted as impacted downstream entities
   const blastRadius = useMemo(() => {
+    const EXCLUDED_RELS = new Set(['LOCATED_IN', 'USES_COMPONENT', 'MENTIONS']);
     const hopByNode = new Map<string, number>();
     const edgeSet = new Set<string>();
     if (!topology || !selectedNode) {
@@ -154,7 +156,7 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
       const curr = queue.shift()!;
       if (curr.depth >= 2) continue;
       for (const e of topology.edges) {
-        if (e.source_id === curr.id) {
+        if (e.source_id === curr.id && !EXCLUDED_RELS.has(e.relationship_type)) {
           edgeSet.add(e.id);
           const nextDepth = curr.depth + 1;
           const prev = hopByNode.get(e.target_id);
