@@ -5,9 +5,14 @@ from pydantic import BaseModel, Field
 class MetricResult(BaseModel):
     value: Optional[float] = None
     is_available: bool = True
+    status: str = "calculated"  # calculated | cannot_calculate
     unit: str = "ratio"  # ratio, percentage, days, USD
     formula: str
     explanation: str
+    missing_fields: List[str] = Field(default_factory=list)
+    inputs_used: Dict[str, Any] = Field(default_factory=dict)
+    sources: List[Dict[str, str]] = Field(default_factory=list)
+    assumptions: List[str] = Field(default_factory=list)
     risk_signal: Optional[str] = None  # HEALTHY, MODERATE, ELEVATED, CRITICAL, NOT_APPLICABLE
 
 
@@ -93,9 +98,16 @@ class FinancialAnalysisReport(BaseModel):
     efficiency: EfficiencyAnalysis
     solvency: SolvencyAnalysis
     altman_z_score: AltmanZScoreOutput
-    composite_financial_risk_score: float  # 0 to 100
-    risk_level: str  # LOW, MEDIUM, HIGH, CRITICAL
+    composite_financial_risk_score: Optional[float] = None  # 0 to 100
+    risk_level: str  # LOW, MEDIUM, HIGH, CRITICAL, CANNOT_CALCULATE
     key_vulnerabilities: List[str]
+    company_id: Optional[str] = None
+    is_demo: Optional[bool] = None
+    currency: Optional[str] = None
+    data_status: str = "ok"  # ok | partial | missing_data
+    missing_inputs: List[str] = Field(default_factory=list)
+    sources: List[Dict[str, str]] = Field(default_factory=list)
+    assumptions: List[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -149,6 +161,13 @@ class SupplierRiskReport(BaseModel):
     supplier_rankings: List[SupplierRiskItem]
     top_critical_suppliers: List[str]
     risk_summary: str
+    company_id: Optional[str] = None
+    is_demo: Optional[bool] = None
+    currency: Optional[str] = None
+    data_status: str = "ok"  # ok | partial | missing_data
+    missing_inputs: List[str] = Field(default_factory=list)
+    sources: List[Dict[str, str]] = Field(default_factory=list)
+    assumptions: List[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -192,6 +211,13 @@ class OperationalAnalysisReport(BaseModel):
     parts_at_stockout_risk: List[PartOperationalRisk]
     assembly_downtime_threat_days: float
     operational_health_summary: str
+    company_id: Optional[str] = None
+    is_demo: Optional[bool] = None
+    currency: Optional[str] = None
+    data_status: str = "ok"  # ok | partial | missing_data
+    missing_inputs: List[str] = Field(default_factory=list)
+    sources: List[Dict[str, str]] = Field(default_factory=list)
+    assumptions: List[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -199,9 +225,9 @@ class OperationalAnalysisReport(BaseModel):
 # ---------------------------------------------------------------------------
 
 class ScenarioParameters(BaseModel):
-    scenario_name: str = "Taiwan Semiconductor Halt"
+    scenario_name: str = "Supplier Disruption Scenario"
     scenario_type: str = "SUPPLIER_FAILURE"  # SUPPLIER_FAILURE, TRANSPORTATION_DISRUPTION, PRICE_SURGE, DEMAND_SURGE
-    affected_supplier_id: Optional[str] = "SUP-001"
+    affected_supplier_id: Optional[str] = None
     disruption_duration_days: int = Field(default=45, ge=1, le=365)
     material_price_increase_pct: float = Field(default=0.0, ge=-50.0, le=500.0)
     expedited_shipping_cost_usd: float = Field(default=0.0, ge=0.0)
@@ -240,6 +266,14 @@ class ScenarioSimulationResult(BaseModel):
     delta_working_capital_usd: float
     liquidity_impact_assessment: str
     mitigation_options: List[str]
+    status: str = "calculated"  # calculated | cannot_calculate
+    missing_fields: List[str] = Field(default_factory=list)
+    inputs_used: Dict[str, Any] = Field(default_factory=dict)
+    sources: List[Dict[str, str]] = Field(default_factory=list)
+    assumptions: List[str] = Field(default_factory=list)
+    currency: Optional[str] = None
+    company_id: Optional[str] = None
+    is_demo: Optional[bool] = None
 
 
 class ScenarioComparisonRequest(BaseModel):

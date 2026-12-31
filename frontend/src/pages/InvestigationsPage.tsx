@@ -167,6 +167,9 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
   const [feedbackSaved, setFeedbackSaved] = useState(false);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
 
+  // Collapsible agent timeline (collapsed by default so verdict & actions come first)
+  const [timelineOpen, setTimelineOpen] = useState(false);
+
   // Module 4: Collapsible Saved Runs History drawer
   const [runsDrawerOpen, setRunsDrawerOpen] = useState(false);
   const [savedRuns, setSavedRuns] = useState<SynthesisRunSummary[]>([]);
@@ -651,6 +654,7 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
           setRunning(false);
           const finalRes = await api.fetchInvestigationResults(id);
           setResults(finalRes);
+          onInvestigationRun?.();
           pushToast('Multi-agent investigation completed and verified.', 'success');
           loadList();
         } else if (parsed.agent) {
@@ -716,6 +720,16 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
   const completedStages = AGENT_PIPELINE.filter(
     (st) => [...events].reverse().find((e) => e.agent === st.key)?.status === 'COMPLETED'
   ).length;
+
+  const completedTraceStages = traceStages.filter((s) => s.status === 'completed').length;
+  const anyTraceRunning = traceStages.some((s) => s.status === 'running') || running;
+  const timelineSummary = anyTraceRunning
+    ? 'Running pipeline...'
+    : completedTraceStages > 0
+    ? `${completedTraceStages} of ${TRACE_STAGES.length} stages done`
+    : completedStages > 0
+    ? `${completedStages} of ${AGENT_PIPELINE.length} agents done`
+    : 'Ready';
 
   const activeSupplierOption =
     supplierOptions.find((s) => s.id === supplierId) || supplierOptions[0];
@@ -958,13 +972,13 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
           </div>
         </form>
 
-        {/* Right Canvas (Immediate Output & Slim 6-Stage Trace) */}
+        {/* Right Canvas (Verdict & Recommended Actions First, Collapsible Agent Timeline) */}
         <div ref={outputSectionRef} className="lg:col-span-8 flex flex-col scroll-mt-16 min-w-0">
           {/* Output Header */}
           <div className="px-5 py-3.5 border-b border-nexus-border flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-nexus-text tracking-tight">
-                Risk brief
+                Verdict &amp; recommended actions
               </h2>
               <p className="text-[11px] text-nexus-muted mt-0.5">
                 {synthMeta
@@ -981,89 +995,14 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
               {synthStatus === 'done' && !running && (
                 <StatusBadge status="COMPLETED" />
               )}
+              {synthStatus === 'idle' && !running && results?.final_report && (
+                <StatusBadge status={results.final_report.verification_status} hideIcon />
+              )}
             </div>
           </div>
 
-          {/* Slim Horizontal 6-Stage Execution Trace */}
-          <div
-            aria-label="Multi-agent execution trace"
-            className="px-5 py-2.5 border-b border-nexus-border bg-nexus-canvas/60"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-[10px] font-mono uppercase tracking-wider text-nexus-muted">
-              <span>Execution trace</span>
-              <span>
-                {traceSource === 'client'
-                  ? 'Client-measured stream stage timing'
-                  : traceSource === 'seeded'
-                  ? 'Completed investigation state'
-                  : 'Ready'}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-x-3 gap-y-2">
-              {traceStages.map((stage, idx) => (
-                <div key={stage.key} className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-1.5 text-[11px]">
-                    {stage.status === 'completed' ? (
-                      <CheckCircle2
-                        className="h-3.5 w-3.5 text-[var(--status-positive)] shrink-0"
-                        strokeWidth={2}
-                        aria-label="Completed"
-                      />
-                    ) : stage.status === 'running' ? (
-                      <span
-                        className="h-2 w-2 rounded-full bg-[var(--status-warning)] animate-pulse shrink-0"
-                        aria-label="Running"
-                      />
-                    ) : stage.status === 'error' ? (
-                      <AlertTriangle
-                        className="h-3.5 w-3.5 text-[var(--status-critical)] shrink-0"
-                        strokeWidth={2}
-                        aria-label="Error"
-                      />
-                    ) : (
-                      <span className="font-mono text-[10px] text-nexus-muted tabular-nums shrink-0" aria-label="Idle">
-                        {idx + 1}.
-                      </span>
-                    )}
-                    <span
-                      className={`truncate ${
-                        stage.status === 'idle' ? 'text-nexus-muted' : 'text-nexus-text font-medium'
-                      }`}
-                    >
-                      {stage.label}
-                    </span>
-                  </div>
-                  <div className="h-0.5 rounded-full bg-nexus-border overflow-hidden">
-                    <div
-                      className={`h-full transition-all duration-200 ${
-                        stage.status === 'completed'
-                          ? 'w-full bg-[var(--status-positive)]'
-                          : stage.status === 'running'
-                          ? 'w-2/3 bg-[var(--status-warning)]'
-                          : stage.status === 'error'
-                          ? 'w-full bg-[var(--status-critical)]'
-                          : 'w-0'
-                      }`}
-                    />
-                  </div>
-                  <div className="font-mono text-[10px] text-nexus-muted tabular-nums">
-                    {stage.status === 'completed'
-                      ? stage.elapsedMs !== null
-                        ? `${stage.elapsedMs} ms`
-                        : 'Done'
-                      : stage.status === 'running'
-                      ? 'Running'
-                      : stage.status === 'error'
-                      ? 'Error'
-                      : 'Idle'}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Right Output Body */}
-          <div className="p-5 flex-1 space-y-3">
+          {/* Primary Output Body: Verdict + Recommended Actions FIRST */}
+          <div className="p-5 flex-1 space-y-4">
             {synthMeta?.fallback_used && (
               <AlertBanner tone="warning">
                 Fallback active: {synthMeta.fallback_reason || 'Configured live provider was unavailable; switched to demo synthesis.'}
@@ -1074,13 +1013,41 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
             {synthStatus === 'idle' && !synthOutput ? (
               results?.final_report ? (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-2 text-xs text-nexus-muted">
-                    <span>Latest persisted brief</span>
-                    <StatusBadge status={results.final_report.verification_status} hideIcon />
+                  <div>
+                    <div className="text-[11px] font-medium uppercase tracking-wider text-nexus-muted mb-1.5">
+                      Verdict
+                    </div>
+                    <p className="text-[13px] text-nexus-text leading-relaxed">
+                      {results.final_report.executive_summary}
+                    </p>
                   </div>
-                  <p className="text-[13px] text-nexus-text leading-relaxed">
-                    {results.final_report.executive_summary}
-                  </p>
+                  {results.final_report.recommendations.length > 0 && (
+                    <div className="pt-4 border-t border-nexus-border space-y-2.5">
+                      <div className="text-[11px] font-medium uppercase tracking-wider text-nexus-muted flex items-center gap-1.5">
+                        <ShieldCheck className="h-3.5 w-3.5 text-[var(--status-positive)]" strokeWidth={1.75} />
+                        Recommended actions ({results.final_report.recommendations.length})
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 text-xs">
+                        {results.final_report.recommendations.map((rec) => (
+                          <div
+                            key={rec.id}
+                            className="p-3 rounded-lg bg-nexus-elevated/70 border border-nexus-border space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <StatusBadge status={rec.priority} hideIcon />
+                              {rec.estimated_cost_usd !== undefined && (
+                                <span className="font-mono text-[11px] text-nexus-muted tabular-nums">
+                                  {formatCurrency(rec.estimated_cost_usd, true)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="font-medium text-nexus-text leading-snug">{rec.action_title}</div>
+                            <p className="text-nexus-muted text-[11px] leading-relaxed">{rec.action_details}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {results.evidence_references && results.evidence_references.length > 0 && (
                     <div className="pt-3 border-t border-nexus-border space-y-1.5 text-xs">
                       <div className="text-[11px] font-medium text-nexus-muted">Key sources</div>
@@ -1099,139 +1066,342 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
                 </div>
               ) : (
                 <div className="py-12 text-center space-y-2">
-                  <p className="text-xs font-medium text-nexus-text">No active risk brief yet</p>
+                  <p className="text-xs font-medium text-nexus-text">No active risk verdict yet</p>
                   <p className="text-xs text-nexus-muted max-w-sm mx-auto leading-relaxed">
-                    Pick a preset on the left or click Stream summary to generate a cited analysis in place.
+                    Pick a preset on the left or click Stream summary to generate a cited verdict and actions here.
                   </p>
                 </div>
               )
             ) : (
-              <div className="space-y-0 border-t border-nexus-border pt-3">
-                <div
-                  aria-live="polite"
-                  aria-label="Live AI risk synthesis output"
-                  className="text-[13px] text-nexus-text whitespace-pre-wrap leading-relaxed min-h-[140px] max-h-[380px] overflow-y-auto pr-1"
-                >
-                  {renderTextWithCitations(synthOutput)}
-                  {synthStatus === 'streaming' && (
-                    <span
-                      aria-hidden="true"
-                      className="inline-block w-[2px] h-3.5 ml-0.5 align-middle bg-nexus-accent animate-pulse"
-                    />
-                  )}
+              <div className="space-y-3">
+                <div>
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-nexus-muted mb-1.5">
+                    Verdict
+                  </div>
+                  <div
+                    aria-live="polite"
+                    aria-label="Live AI risk synthesis output"
+                    className="text-[13px] text-nexus-text whitespace-pre-wrap leading-relaxed min-h-[120px] max-h-[380px] overflow-y-auto pr-1"
+                  >
+                    {renderTextWithCitations(synthOutput)}
+                    {synthStatus === 'streaming' && (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-[2px] h-3.5 ml-0.5 align-middle bg-nexus-accent animate-pulse"
+                      />
+                    )}
+                  </div>
                 </div>
+                {results?.final_report && results.final_report.recommendations.length > 0 && (
+                  <div className="pt-3 border-t border-nexus-border space-y-2">
+                    <div className="text-[11px] font-medium uppercase tracking-wider text-nexus-muted flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[var(--status-positive)]" strokeWidth={1.75} />
+                      Recommended actions ({results.final_report.recommendations.length})
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 text-xs">
+                      {results.final_report.recommendations.map((rec) => (
+                        <div
+                          key={rec.id}
+                          className="p-3 rounded-lg bg-nexus-elevated/70 border border-nexus-border space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <StatusBadge status={rec.priority} hideIcon />
+                            {rec.estimated_cost_usd !== undefined && (
+                              <span className="font-mono text-[11px] text-nexus-muted tabular-nums">
+                                {formatCurrency(rec.estimated_cost_usd, true)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-medium text-nexus-text leading-snug">{rec.action_title}</div>
+                          <p className="text-nexus-muted text-[11px] leading-relaxed">{rec.action_details}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {synthCitations.length > 0 && (
-                  <div className="mt-3 pt-3 border-t border-nexus-border flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <div className="pt-3 border-t border-nexus-border flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className="text-nexus-muted mr-1">Sources:</span>
                     {synthCitations.map((cit) => (
-                    <button
-                      key={cit.evidence_id}
-                      type="button"
-                      onClick={() => handleOpenCitation(cit)}
-                      className="px-1.5 py-0.5 rounded bg-nexus-elevated hover:bg-nexus-hover border border-nexus-border text-[10px] font-mono text-nexus-text transition-colors duration-150"
-                    >
-                      [{cit.index}] {cit.source_name} ({cit.page_or_row})
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="px-4 py-2 bg-nexus-surface border-t border-nexus-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-nexus-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  {synthStatus === 'streaming' && 'Streaming tokens...'}
-                  {synthStatus === 'stopped' && 'Stopped by user — partial response preserved.'}
-                  {synthStatus === 'done' && (
-                    synthMeta?.is_demo_mode
-                      ? 'Completed (Demo simulated stream)'
-                      : 'Completed (Live provider stream)'
-                  )}
-                  {synthStatus === 'error' && 'Stream terminated with an error.'}
-                </span>
-                <div className="flex flex-wrap items-center gap-3">
-                  {synthDone && !synthDone.error && (
-                    <span className="font-mono tabular-nums">
-                      {typeof synthDone.latency_ms === 'number' ? `${Math.round(synthDone.latency_ms)} ms` : ''}
-                      {typeof synthDone.tokens_used === 'number' ? ` · ${synthDone.tokens_used} tokens` : ''}
-                    </span>
-                  )}
-                  {synthRunId && (synthStatus === 'done' || synthStatus === 'stopped') && (
-                    <div className="inline-flex items-center gap-1">
                       <button
+                        key={cit.evidence_id}
                         type="button"
-                        disabled={feedbackSubmitting}
-                        onClick={() => handleSubmitFeedback('up')}
-                        aria-label="Rate synthesis helpful"
-                        className={`p-1 rounded border transition-colors duration-150 ${
-                          feedbackRating === 'up'
-                            ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive-border)] text-[var(--status-positive)]'
-                            : 'border-nexus-border hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text'
-                        }`}
+                        onClick={() => handleOpenCitation(cit)}
+                        className="px-1.5 py-0.5 rounded bg-nexus-elevated hover:bg-nexus-hover border border-nexus-border text-[10px] font-mono text-nexus-text transition-colors duration-150"
                       >
-                        <ThumbsUp className="h-3 w-3" strokeWidth={1.75} />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={feedbackSubmitting}
-                        onClick={() => handleSubmitFeedback('down')}
-                        aria-label="Rate synthesis needs improvement"
-                        className={`p-1 rounded border transition-colors duration-150 ${
-                          feedbackRating === 'down'
-                            ? 'bg-[var(--status-critical-bg)] border-[var(--status-critical-border)] text-[var(--status-critical)]'
-                            : 'border-nexus-border hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text'
-                        }`}
-                      >
-                        <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-              {synthRunId && feedbackRating && (
-                <div className="px-4 py-2.5 bg-nexus-elevated/40 border-t border-nexus-border flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="text-nexus-muted">
-                    {feedbackSaved ? 'Feedback saved — optional detail:' : 'Optional reason:'}
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {FEEDBACK_REASONS.map((r) => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => {
-                          setFeedbackReason(r.id);
-                          handleSubmitFeedback(feedbackRating, r.id);
-                        }}
-                        className={`px-2 py-0.5 rounded border transition-colors duration-150 ${
-                          feedbackReason === r.id
-                            ? 'bg-nexus-surface border-nexus-borderStrong text-nexus-text font-medium'
-                            : 'border-nexus-border text-nexus-muted hover:text-nexus-text'
-                        }`}
-                      >
-                        {r.label}
+                        [{cit.index}] {cit.source_name} ({cit.page_or_row})
                       </button>
                     ))}
                   </div>
-                  <Input
-                    value={feedbackComment}
-                    onChange={(e) => setFeedbackComment(e.target.value)}
-                    placeholder="Short note (optional)..."
-                    className="py-1 text-xs max-w-xs"
-                  />
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={feedbackSubmitting}
-                    onClick={() => handleSubmitFeedback(feedbackRating)}
-                  >
-                    Save
-                  </Button>
+                )}
+                <div className="px-4 py-2 -mx-5 bg-nexus-surface border-t border-nexus-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-nexus-muted">
+                  <span className="inline-flex items-center gap-1.5">
+                    {synthStatus === 'streaming' && 'Streaming tokens...'}
+                    {synthStatus === 'stopped' && 'Stopped by user — partial response preserved.'}
+                    {synthStatus === 'done' && (
+                      synthMeta?.is_demo_mode
+                        ? 'Completed (Demo simulated stream)'
+                        : 'Completed (Live provider stream)'
+                    )}
+                    {synthStatus === 'error' && 'Stream terminated with an error.'}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {synthDone && !synthDone.error && (
+                      <span className="font-mono tabular-nums">
+                        {typeof synthDone.latency_ms === 'number' ? `${Math.round(synthDone.latency_ms)} ms` : ''}
+                        {typeof synthDone.tokens_used === 'number' ? ` · ${synthDone.tokens_used} tokens` : ''}
+                      </span>
+                    )}
+                    {synthRunId && (synthStatus === 'done' || synthStatus === 'stopped') && (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={feedbackSubmitting}
+                          onClick={() => handleSubmitFeedback('up')}
+                          aria-label="Rate synthesis helpful"
+                          className={`p-1 rounded border transition-colors duration-150 ${
+                            feedbackRating === 'up'
+                              ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive-border)] text-[var(--status-positive)]'
+                              : 'border-nexus-border hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text'
+                          }`}
+                        >
+                          <ThumbsUp className="h-3 w-3" strokeWidth={1.75} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={feedbackSubmitting}
+                          onClick={() => handleSubmitFeedback('down')}
+                          aria-label="Rate synthesis needs improvement"
+                          className={`p-1 rounded border transition-colors duration-150 ${
+                            feedbackRating === 'down'
+                              ? 'bg-[var(--status-critical-bg)] border-[var(--status-critical-border)] text-[var(--status-critical)]'
+                              : 'border-nexus-border hover:bg-nexus-elevated text-nexus-muted hover:text-nexus-text'
+                          }`}
+                        >
+                          <ThumbsDown className="h-3 w-3" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          )}
-        </div>
+                {synthRunId && feedbackRating && (
+                  <div className="px-4 py-2.5 -mx-5 bg-nexus-elevated/40 border-t border-nexus-border flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="text-nexus-muted">
+                      {feedbackSaved ? 'Feedback saved — optional detail:' : 'Optional reason:'}
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {FEEDBACK_REASONS.map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => {
+                            setFeedbackReason(r.id);
+                            handleSubmitFeedback(feedbackRating, r.id);
+                          }}
+                          className={`px-2 py-0.5 rounded border transition-colors duration-150 ${
+                            feedbackReason === r.id
+                              ? 'bg-nexus-surface border-nexus-borderStrong text-nexus-text font-medium'
+                              : 'border-nexus-border text-nexus-muted hover:text-nexus-text'
+                          }`}
+                        >
+                          {r.label}
+                        </button>
+                      ))}
+                    </div>
+                    <Input
+                      value={feedbackComment}
+                      onChange={(e) => setFeedbackComment(e.target.value)}
+                      placeholder="Short note (optional)..."
+                      className="py-1 text-xs max-w-xs"
+                    />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={feedbackSubmitting}
+                      onClick={() => handleSubmitFeedback(feedbackRating)}
+                    >
+                      Save
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Collapsible Agent Timeline (Collapsed by Default) */}
+          <div className="border-t border-nexus-border bg-nexus-canvas/50">
+            <button
+              type="button"
+              aria-expanded={timelineOpen}
+              aria-controls="inv-agent-timeline-panel"
+              onClick={() => setTimelineOpen((o) => !o)}
+              className="w-full px-5 py-3 flex items-center justify-between gap-2 text-left hover:bg-nexus-elevated/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring-focus)]/40 transition-colors duration-150"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Bot className="h-3.5 w-3.5 text-nexus-muted shrink-0" strokeWidth={1.75} />
+                <span className="text-xs font-medium text-nexus-text">Agent timeline</span>
+                <span className="text-[11px] font-mono text-nexus-muted tabular-nums truncate">
+                  {timelineSummary}
+                </span>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 text-nexus-muted shrink-0 transition-transform duration-150 ${
+                  timelineOpen ? 'rotate-180' : ''
+                }`}
+                strokeWidth={1.75}
+              />
+            </button>
+
+            {timelineOpen && (
+              <div id="inv-agent-timeline-panel" className="border-t border-nexus-border">
+                {/* Slim Horizontal 6-Stage Execution Trace */}
+                <div
+                  aria-label="Multi-agent execution trace"
+                  className="px-5 py-3 border-b border-nexus-border"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-[10px] font-mono uppercase tracking-wider text-nexus-muted">
+                    <span>Execution trace</span>
+                    <span>
+                      {traceSource === 'client'
+                        ? 'Client-measured stream stage timing'
+                        : traceSource === 'seeded'
+                        ? 'Completed investigation state'
+                        : 'Ready'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-x-3 gap-y-2">
+                    {traceStages.map((stage, idx) => (
+                      <div key={stage.key} className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-1.5 text-[11px]">
+                          {stage.status === 'completed' ? (
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 text-[var(--status-positive)] shrink-0"
+                              strokeWidth={2}
+                              aria-label="Completed"
+                            />
+                          ) : stage.status === 'running' ? (
+                            <span
+                              className="h-2 w-2 rounded-full bg-[var(--status-warning)] animate-pulse shrink-0"
+                              aria-label="Running"
+                            />
+                          ) : stage.status === 'error' ? (
+                            <AlertTriangle
+                              className="h-3.5 w-3.5 text-[var(--status-critical)] shrink-0"
+                              strokeWidth={2}
+                              aria-label="Error"
+                            />
+                          ) : (
+                            <span className="font-mono text-[10px] text-nexus-muted tabular-nums shrink-0" aria-label="Idle">
+                              {idx + 1}.
+                            </span>
+                          )}
+                          <span
+                            className={`truncate ${
+                              stage.status === 'idle' ? 'text-nexus-muted' : 'text-nexus-text font-medium'
+                            }`}
+                          >
+                            {stage.label}
+                          </span>
+                        </div>
+                        <div className="h-0.5 rounded-full bg-nexus-border overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-200 ${
+                              stage.status === 'completed'
+                                ? 'w-full bg-[var(--status-positive)]'
+                                : stage.status === 'running'
+                                ? 'w-2/3 bg-[var(--status-warning)]'
+                                : stage.status === 'error'
+                                ? 'w-full bg-[var(--status-critical)]'
+                                : 'w-0'
+                            }`}
+                          />
+                        </div>
+                        <div className="font-mono text-[10px] text-nexus-muted tabular-nums">
+                          {stage.status === 'completed'
+                            ? stage.elapsedMs !== null
+                              ? `${stage.elapsedMs} ms`
+                              : 'Done'
+                            : stage.status === 'running'
+                            ? 'Running'
+                            : stage.status === 'error'
+                            ? 'Error'
+                            : 'Idle'}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Detailed 7-Agent Execution Log */}
+                <div className="divide-y divide-nexus-border bg-nexus-surface">
+                  <div className="px-5 py-2.5 flex items-center justify-between gap-2 text-[11px] text-nexus-muted">
+                    <span>
+                      {streamState === 'streaming'
+                        ? `Streaming real-time LangGraph progress (${completedStages}/${AGENT_PIPELINE.length} completed)...`
+                        : streamState === 'interrupted'
+                        ? 'SSE stream closed early; showing latest persisted state.'
+                        : `${completedStages} of ${AGENT_PIPELINE.length} specialist stages completed`}
+                    </span>
+                    {selectedId && (
+                      <Button variant="ghost" size="sm" onClick={() => selectInvestigation(selectedId)}>
+                        <RefreshCw className="h-3 w-3" strokeWidth={1.75} /> Refresh
+                      </Button>
+                    )}
+                  </div>
+                  {streamState === 'interrupted' && (
+                    <div className="px-5 py-2.5">
+                      <AlertBanner tone="warning">
+                        SSE stream closed early. Displaying persisted database findings; click Refresh to poll status.
+                      </AlertBanner>
+                    </div>
+                  )}
+                  {AGENT_PIPELINE.map((stage, idx) => {
+                    const evt = [...events].reverse().find((e) => e.agent === stage.key);
+                    const isDone = evt?.status === 'COMPLETED';
+                    return (
+                      <div
+                        key={stage.key}
+                        className="px-5 py-2.5 flex items-start justify-between gap-3 hover:bg-nexus-elevated/40 transition-colors duration-150"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="mt-0.5 shrink-0">
+                            {isDone ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-positive)]" strokeWidth={1.75} />
+                            ) : evt ? (
+                              <Bot className="h-3.5 w-3.5 text-nexus-accent animate-pulse" strokeWidth={1.75} />
+                            ) : (
+                              <Clock className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] font-mono tabular-nums text-nexus-muted">0{idx + 1}</span>
+                              <span className="text-xs font-medium text-nexus-text">{stage.label}</span>
+                            </div>
+                            <div className="text-[11px] text-nexus-muted mt-0.5">
+                              {evt?.action || stage.desc}
+                            </div>
+                            {evt?.output && (
+                              <p className="text-[11px] text-nexus-text mt-1.5 leading-relaxed bg-nexus-elevated px-2.5 py-2 rounded border border-nexus-border">
+                                {evt.output}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="shrink-0">
+                          <StatusBadge status={evt?.status || 'PENDING'} hideIcon />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Main Split: History + Timeline/Findings */}
+      {/* Main Split: History + Verified Brief Evidence/Assumptions */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         <Card title="Investigations History" subtitle="Select any run to inspect findings & provenance">
           {loadingList ? (
@@ -1273,77 +1443,9 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
         </Card>
 
         <div className="xl:col-span-2 space-y-5 min-w-0">
-          <Card
-            title="Agent Execution Timeline"
-            subtitle={
-              streamState === 'streaming'
-                ? `Streaming real-time LangGraph progress (${completedStages}/${AGENT_PIPELINE.length} completed)...`
-                : streamState === 'interrupted'
-                ? 'SSE stream closed early — showing latest persisted state.'
-                : `${completedStages} of ${AGENT_PIPELINE.length} specialist stages completed`
-            }
-            action={
-              selectedId && (
-                <Button variant="ghost" size="sm" onClick={() => selectInvestigation(selectedId)}>
-                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} /> Refresh
-                </Button>
-              )
-            }
-          >
-            {streamState === 'interrupted' && (
-              <div className="mb-3">
-                <AlertBanner tone="warning">
-                  SSE stream closed early. Displaying persisted database findings; click Refresh to poll status.
-                </AlertBanner>
-              </div>
-            )}
-
-            <div className="divide-y divide-nexus-border -mx-5 -my-5">
-              {AGENT_PIPELINE.map((stage, idx) => {
-                const evt = [...events].reverse().find((e) => e.agent === stage.key);
-                const isDone = evt?.status === 'COMPLETED';
-                return (
-                  <div
-                    key={stage.key}
-                    className="px-5 py-3 flex items-start justify-between gap-3 hover:bg-nexus-elevated/40 transition-colors duration-150"
-                  >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="mt-0.5 shrink-0">
-                        {isDone ? (
-                          <CheckCircle2 className="h-4 w-4 text-[var(--status-positive)]" strokeWidth={1.75} />
-                        ) : evt ? (
-                          <Bot className="h-4 w-4 text-nexus-accent animate-pulse" strokeWidth={1.75} />
-                        ) : (
-                          <Clock className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-mono tabular-nums text-nexus-muted">0{idx + 1}</span>
-                          <span className="text-xs font-medium text-nexus-text">{stage.label}</span>
-                        </div>
-                        <div className="text-[11px] text-nexus-muted mt-0.5">
-                          {evt?.action || stage.desc}
-                        </div>
-                        {evt?.output && (
-                          <p className="text-[11px] text-nexus-text mt-1.5 leading-relaxed bg-nexus-elevated px-2.5 py-2 rounded border border-nexus-border">
-                            {evt.output}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="shrink-0">
-                      <StatusBadge status={evt?.status || 'PENDING'} hideIcon />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-
-          {results?.final_report && (
+          {results?.final_report ? (
             <Card
-              title="Verified Investigation Brief"
+              title="Supporting evidence &amp; assumptions"
               subtitle={`Report ${results.final_report.report_id} · Critic Status: ${results.final_report.verification_status}`}
               action={
                 <Tabs
@@ -1417,6 +1519,13 @@ export const InvestigationsPage: React.FC<InvestigationsPageProps> = ({
                   )}
                 </div>
               )}
+            </Card>
+          ) : (
+            <Card title="Supporting evidence &amp; assumptions" subtitle="Select a completed investigation to review citations and assumptions">
+              <EmptyState
+                title="No completed investigation selected"
+                description="Run an investigation or stream a summary above to review verdict evidence and assumptions."
+              />
             </Card>
           )}
         </div>

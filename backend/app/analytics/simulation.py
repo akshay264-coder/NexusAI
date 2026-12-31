@@ -293,3 +293,203 @@ class ScenarioSimulationEngine:
             assumptions=assumptions,
             missing_data=missing_data,
         )
+
+
+def simulate_strict_company_scenario(
+    params: ScenarioParameters,
+    company_id: str,
+    financial_baseline: Optional[FinancialStatementInput],
+    inventory_items: List[InventoryRecord],
+    sources: Optional[List[dict]] = None,
+    currency: str = "USD",
+    extra_missing: Optional[List[str]] = None,
+) -> ScenarioSimulationResult:
+    """Strict scenario simulation for real company workspaces.
+
+    NEVER falls back to Apex defaults, SUP-001, or fabricated ratio multipliers.
+    If any required baseline financial or part field is missing, returns
+    status='cannot_calculate' listing the exact missing fields.
+    """
+    missing: List[str] = list(extra_missing or [])
+
+    if financial_baseline is None:
+        missing.append("financials dataset (revenue, cogs, net_income, cash_and_equivalents, current_assets, current_liabilities)")
+    else:
+        for f_name in ("revenue", "cogs", "net_income", "cash_and_equivalents", "current_assets", "current_liabilities"):
+            if getattr(financial_baseline, f_name, None) is None:
+                missing.append(f"financials.{f_name}")
+
+    supp_id = (params.affected_supplier_id or "").strip()
+    if not supp_id:
+        missing.append("affected_supplier_id")
+
+    matched_item: Optional[InventoryRecord] = None
+    if supp_id and inventory_items:
+        for item in inventory_items:
+            if item.supplier_id == supp_id:
+                matched_item = item
+                break
+    if supp_id and matched_item is None:
+        missing.append(f"inventory/link record for supplier '{supp_id}' (with stock, daily consumption, unit cost, daily revenue impact)")
+
+    if missing:
+        zero_metrics = SimulationMetrics(
+            production_downtime_days=0.0,
+            units_lost=0.0,
+            revenue_loss_usd=0.0,
+            cogs_impact_usd=0.0,
+            gross_profit_usd=0.0,
+            net_income_usd=0.0,
+            working_capital_usd=0.0,
+            cash_balance_usd=0.0,
+            current_ratio=0.0,
+        )
+        dedup_missing = list(dict.fromkeys(missing))
+        return ScenarioSimulationResult(
+            scenario_name=params.scenario_name,
+            scenario_type=params.scenario_type,
+            parameters=params,
+            bottleneck_part_id=matched_item.part_id if matched_item else "",
+            bottleneck_part_name=matched_item.part_name if matched_item else "Unavailable",
+            available_buffer_days=0.0,
+            net_downtime_days=0.0,
+            baseline=zero_metrics,
+            stressed=zero_metrics,
+            delta_revenue_usd=0.0,
+            delta_revenue_pct=0.0,
+            delta_net_income_usd=0.0,
+            delta_net_income_pct=0.0,
+            delta_working_capital_usd=0.0,
+            liquidity_impact_assessment=f"Cannot calculate scenario: missing {', '.join(dedup_missing)}.",
+            mitigation_options=[],
+            status="cannot_calculate",
+            missing_fields=dedup_missing,
+            inputs_used={"affected_supplier_id": supp_id or None, "disruption_duration_days": params.disruption_duration_days},
+            sources=list(sources or []),
+            assumptions=[],
+            currency=currency,
+            company_id=company_id,
+            is_demo=False,
+        )
+
+    assert financial_baseline is not None and matched_item is not None
+    base_rev = float(financial_baseline.revenue)
+    base_cogs = float(financial_baseline.cogs)
+    base_gp = float(financial_baseline.gross_profit) if financial_baseline.gross_profit is not None else (base_rev - base_cogs)
+    base_ni = float(financial_baseline.net_income)
+    base_cash = float(financial_baseline.cash_and_equivalents)
+    base_ca = float(financial_baseline.current_assets)
+    base_cl = float(financial_baseline.current_liabilities)
+    base_wc = base_ca - base_cl
+    base_cr = round(base_ca / base_cl, 2) if base_cl > 0 else 0.0
+
+    demand_mult = max(0.0, 1.0 + (params.demand_fluctuation_pct / 100.0))
+    daily_cons = matched_item.daily_consumption_units * demand_mult
+    daily_rev_loss = matched_item.daily_revenue_impact_usd * demand_mult
+    buffer_days = round(matched_item.current_stock_units / daily_cons, 1) if daily_cons > 0 else 0.0
+    gross_disruption = float(params.disruption_duration_days)
+
+    if params.alternative_supplier_available:
+        effective_delay = buffer_days + params.alternative_supplier_lead_time_delay_days
+        net_downtime = max(0.0, min(gross_disruption, effective_delay) - buffer_days)
+    else:
+        net_downtime = max(0.0, gross_disruption - buffer_days)
+
+    units_lost = net_downtime * daily_cons
+    revenue_loss = net_downtime * daily_rev_loss
+    price_surge = (base_cogs * 0.15) * (params.material_price_increase_pct / 100.0)
+    expedited_fees = params.expedited_shipping_cost_usd
+    alt_premium = 0.0
+    if params.alternative_supplier_available and params.alternative_supplier_cost_premium_pct > 0:
+        remaining_units = (gross_disruption - net_downtime) * daily_cons
+        alt_premium = remaining_units * matched_item.unit_cost_usd * (params.alternative_supplier_cost_premium_pct / 100.0)
+
+    variable_cogs_saved = (revenue_loss / base_rev) * base_cogs * 0.65 if base_rev > 0 else 0.0
+    stressed_rev = max(0.0, base_rev - revenue_loss)
+    stressed_cogs = base_cogs - variable_cogs_saved + price_surge + expedited_fees + alt_premium
+    stressed_gp = stressed_rev - stressed_cogs
+    stressed_ni = base_ni - (revenue_loss - variable_cogs_saved) - expedited_fees - alt_premium
+    cash_drain = (revenue_loss * 0.25) + expedited_fees + alt_premium
+    stressed_cash = max(0.0, base_cash - cash_drain)
+    stressed_ca = base_ca - revenue_loss * 0.40 - cash_drain
+    stressed_wc = stressed_ca - base_cl
+    stressed_cr = round(stressed_ca / base_cl, 2) if base_cl > 0 else 0.0
+
+    delta_rev = round(stressed_rev - base_rev, 2)
+    delta_rev_pct = round((delta_rev / base_rev) * 100.0, 2) if base_rev > 0 else 0.0
+    delta_ni = round(stressed_ni - base_ni, 2)
+    delta_ni_pct = round((delta_ni / abs(base_ni)) * 100.0, 2) if base_ni != 0 else 0.0
+    delta_wc = round(stressed_wc - base_wc, 2)
+
+    if stressed_cr < 1.0:
+        liq_note = f"CRITICAL: Current ratio falls from {base_cr} to {stressed_cr} (below 1.0)."
+    elif stressed_cr < 1.5:
+        liq_note = f"ELEVATED: Current ratio compresses from {base_cr} to {stressed_cr}."
+    else:
+        liq_note = f"MODERATE: Current ratio remains {stressed_cr} after shock."
+
+    return ScenarioSimulationResult(
+        scenario_name=params.scenario_name,
+        scenario_type=params.scenario_type,
+        parameters=params,
+        bottleneck_part_id=matched_item.part_id,
+        bottleneck_part_name=matched_item.part_name,
+        available_buffer_days=buffer_days,
+        net_downtime_days=net_downtime,
+        baseline=SimulationMetrics(
+            production_downtime_days=0.0,
+            units_lost=0.0,
+            revenue_loss_usd=0.0,
+            cogs_impact_usd=0.0,
+            gross_profit_usd=round(base_gp, 2),
+            net_income_usd=round(base_ni, 2),
+            working_capital_usd=round(base_wc, 2),
+            cash_balance_usd=round(base_cash, 2),
+            current_ratio=base_cr,
+        ),
+        stressed=SimulationMetrics(
+            production_downtime_days=net_downtime,
+            units_lost=round(units_lost, 0),
+            revenue_loss_usd=round(revenue_loss, 2),
+            cogs_impact_usd=round(price_surge + expedited_fees + alt_premium, 2),
+            gross_profit_usd=round(stressed_gp, 2),
+            net_income_usd=round(stressed_ni, 2),
+            working_capital_usd=round(stressed_wc, 2),
+            cash_balance_usd=round(stressed_cash, 2),
+            current_ratio=stressed_cr,
+        ),
+        delta_revenue_usd=delta_rev,
+        delta_revenue_pct=delta_rev_pct,
+        delta_net_income_usd=delta_ni,
+        delta_net_income_pct=delta_ni_pct,
+        delta_working_capital_usd=delta_wc,
+        liquidity_impact_assessment=liq_note,
+        mitigation_options=[
+            f"Qualify a secondary supplier for {matched_item.part_name} ({matched_item.part_id}).",
+            f"Raise inventory buffer from {buffer_days:.1f} days toward {gross_disruption:.0f} days.",
+        ],
+        status="calculated",
+        missing_fields=[],
+        inputs_used={
+            "revenue": base_rev,
+            "cogs": base_cogs,
+            "net_income": base_ni,
+            "current_assets": base_ca,
+            "current_liabilities": base_cl,
+            "part_id": matched_item.part_id,
+            "current_stock_units": matched_item.current_stock_units,
+            "daily_consumption_units": matched_item.daily_consumption_units,
+            "daily_revenue_impact": matched_item.daily_revenue_impact_usd,
+            "disruption_duration_days": params.disruption_duration_days,
+        },
+        sources=list(sources or []),
+        assumptions=[
+            "Variable COGS savings modeled at 65% of unrealized revenue share of COGS.",
+            "Working capital cash drain modeled at 25% of unrealized revenue plus expedited fees and alt-supplier premiums.",
+            "Price surge applies to 15% of baseline COGS.",
+            "No arbitrary fixed overhead or cash floor injected beyond uploaded company financials.",
+        ],
+        currency=currency,
+        company_id=company_id,
+        is_demo=False,
+    )

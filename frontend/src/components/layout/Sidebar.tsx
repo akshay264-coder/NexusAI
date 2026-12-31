@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import {
   LayoutDashboard,
+  FileBarChart2,
   Search,
   TrendingUp,
   Network,
@@ -41,6 +42,13 @@ export const NAV_GROUPS: Array<{
     key: 'OVERVIEW',
     label: 'OVERVIEW',
     items: [
+      {
+        id: 'summary',
+        label: 'Summary',
+        group: 'OVERVIEW',
+        description: 'Plain-English brief: actual results vs. estimated supplier loss',
+        icon: FileBarChart2,
+      },
       {
         id: 'overview',
         label: 'Overview',

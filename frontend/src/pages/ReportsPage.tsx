@@ -27,6 +27,7 @@ interface ReportsPageProps {
     title?: string;
   } | null;
   llmConfig?: LLMConfigSnapshot | null;
+  onExportCompleted?: () => void;
 }
 
 function fmtMetric(val: number | null, unit: string): string {
@@ -38,7 +39,11 @@ function fmtMetric(val: number | null, unit: string): string {
   return val.toFixed(2);
 }
 
-export const ReportsPage: React.FC<ReportsPageProps> = ({ reportContext = null, llmConfig = null }) => {
+export const ReportsPage: React.FC<ReportsPageProps> = ({
+  reportContext = null,
+  llmConfig = null,
+  onExportCompleted,
+}) => {
   const { pushToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -176,6 +181,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ reportContext = null, 
       a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
+      onExportCompleted?.();
       pushToast(`Exported ${filename}`, 'success');
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to export ${format.toUpperCase()} report.`);
@@ -193,6 +199,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ reportContext = null, 
     a.download = `${selected.final_report.report_id}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    onExportCompleted?.();
     pushToast(`Exported ${selected.final_report.report_id}.json`, 'success');
   };
 

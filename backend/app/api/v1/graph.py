@@ -1,9 +1,15 @@
 from typing import Annotated, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
 
-from backend.app.graph.builder import build_knowledge_graph, get_graph_engine
-from backend.app.models.investigation import User
-from backend.app.security.auth import UserRole, require_roles
+from backend.app.core.database import get_db
+from backend.app.core.workspace import get_active_company, get_active_company_for_admin
+from backend.app.graph.builder import (
+    build_company_knowledge_graph,
+    build_knowledge_graph,
+    get_company_graph_engine,
+)
+from backend.app.models.investigation import Company
 from backend.app.schemas.graph import (
     EntityResolutionRequest,
     EntityResolutionResult,
@@ -25,29 +31,32 @@ router = APIRouter(prefix="/graph", tags=["Knowledge Graph"])
 def get_graph_topology(
     limit_nodes: int = Query(default=200, ge=1, le=1000),
     limit_edges: int = Query(default=500, ge=1, le=2000),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    db: Session = Depends(get_db),
+    company: Company = Depends(get_active_company),
 ):
-    """Retrieve knowledge graph nodes, edges, and summary statistics."""
-    engine = get_graph_engine()
+    """Retrieve knowledge graph nodes, edges, and summary statistics scoped to the active company."""
+    engine = get_company_graph_engine(db, company)
     return engine.get_topology(limit_nodes=limit_nodes, limit_edges=limit_edges)
 
 
 @router.get("/statistics", response_model=GraphStatistics)
 def get_graph_statistics(
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    db: Session = Depends(get_db),
+    company: Company = Depends(get_active_company),
 ):
-    """Retrieve node, edge, provenance, and connectivity statistics."""
-    engine = get_graph_engine()
+    """Retrieve node, edge, provenance, and connectivity statistics scoped to the active company."""
+    engine = get_company_graph_engine(db, company)
     return engine.get_statistics()
 
 
 @router.get("/nodes/{entity_id}", response_model=GraphNodeDetail)
 def get_graph_node(
     entity_id: str,
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    db: Session = Depends(get_db),
+    company: Company = Depends(get_active_company),
 ):
     """Retrieve a canonical graph node along with its incoming/outgoing edges and neighbors."""
-    engine = get_graph_engine()
+    engine = get_company_graph_engine(db, company)
     detail = engine.get_node_detail(entity_id)
     if detail is None:
         raise HTTPException(status_code=404, detail=f"Graph node '{entity_id}' not found.")
@@ -57,10 +66,11 @@ def get_graph_node(
 @router.get("/edges/{edge_id}", response_model=GraphEdgeDetail)
 def get_graph_edge(
     edge_id: str,
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    db: Session = Depends(get_db),
+    company: Company = Depends(get_active_company),
 ):
     """Retrieve a graph edge with full provenance metadata and endpoint nodes."""
-    engine = get_graph_engine()
+    engine = get_company_graph_engine(db, company)
     detail = engine.get_edge_detail(edge_id)
     if detail is None:
         raise HTTPException(status_code=404, detail=f"Graph edge '{edge_id}' not found.")
@@ -72,10 +82,11 @@ def get_graph_neighbors(
     entity_id: str,
     depth: int = Query(default=1, ge=1, le=4),
     limit: int = Query(default=100, ge=1, le=500),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    db: Session = Depends(get_db),
+    company: Company = Depends(get_active_company),
 ):
     """Retrieve the local k-hop neighborhood around a graph entity."""
-    engine = get_graph_engine()
+    engine = get_company_graph_engine(db, company)
     if engine.get_node(entity_id) is None:
         raise HTTPException(status_code=404, detail=f"Graph node '{entity_id}' not found.")
     return engine.extract_subgraph(
@@ -90,10 +101,11 @@ def trace_graph_entity(
     max_depth: Annotated[int, Query(ge=1, le=10)] = 6,
     target_entity_id: Annotated[Optional[str], Query()] = None,
     limit_paths: Annotated[int, Query(ge=1, le=100)] = 25,
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    db: Session = Depends(get_db),
+    company: Company = Depends(get_active_company),
 ):
-    """Trace multi-hop upstream, downstream, or bidirectional dependency paths from an entity."""
-    engine = get_graph_engine()
+    """Trace multi-hop upstream, downstream, or bidirectional dependency paths within the active company graph."""
+    engine = get_company_graph_engine(db, company)
     try:
         req = TraversalRequest(
             start_entity_id=entity_id,
@@ -115,14 +127,23 @@ def rebuild_knowledge_graph(
     include_rag: bool = Query(default=True),
     include_connectors: bool = Query(default=True),
     persist: bool = Query(default=True),
-    _: User = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+    company: Company = Depends(get_active_company_for_admin),
 ):
-    """ADMIN-only: Dynamically rebuild and persist the knowledge graph from datasets, RAG, and connectors."""
-    engine = get_graph_engine()
-    return build_knowledge_graph(
+    """ADMIN-only: Rebuild and persist the active company's isolated knowledge graph."""
+    engine = get_company_graph_engine(db, company)
+    if not isinstance(company, Company) or company.is_demo:
+        return build_knowledge_graph(
+            engine=engine,
+            include_rag=include_rag,
+            include_connectors=include_connectors,
+            persist=persist,
+        )
+    return build_company_knowledge_graph(
+        db=db,
+        company=company,
         engine=engine,
         include_rag=include_rag,
-        include_connectors=include_connectors,
         persist=persist,
     )
 
@@ -130,10 +151,11 @@ def rebuild_knowledge_graph(
 @router.post("/resolve", response_model=EntityResolutionResult)
 def resolve_graph_entity(
     payload: EntityResolutionRequest = Body(...),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    db: Session = Depends(get_db),
+    company: Company = Depends(get_active_company),
 ):
-    """Resolve an entity name, alias, or external identifier against canonical graph entities."""
-    engine = get_graph_engine()
+    """Resolve an entity name, alias, or external identifier against the active company graph."""
+    engine = get_company_graph_engine(db, company)
     return engine.resolver.resolve(
         query=payload.query,
         expected_type=payload.expected_type,
@@ -145,8 +167,9 @@ def resolve_graph_entity(
 @router.post("/subgraph", response_model=SubgraphResponse)
 def extract_graph_subgraph(
     payload: SubgraphRequest = Body(...),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    db: Session = Depends(get_db),
+    company: Company = Depends(get_active_company),
 ):
     """Extract a filtered subgraph by center node, node IDs, node types, or relationship types."""
-    engine = get_graph_engine()
+    engine = get_company_graph_engine(db, company)
     return engine.extract_subgraph(payload)

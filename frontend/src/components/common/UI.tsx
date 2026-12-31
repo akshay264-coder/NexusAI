@@ -488,3 +488,115 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 export function useToast() {
   return useContext(ToastContext);
 }
+
+export interface TermExplainProps {
+  term: string;
+  explanation: string;
+}
+
+export const TermExplain: React.FC<TermExplainProps> = ({ term, explanation }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="inline-block align-middle">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Explain ${term}`}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setOpen(false);
+        }}
+        className="inline-flex items-center gap-1 text-left underline decoration-dotted decoration-nexus-borderStrong underline-offset-2 hover:text-nexus-accent transition-colors duration-150"
+      >
+        <span>{term}</span>
+      </button>
+      {open && (
+        <span
+          role="note"
+          className="block mt-1 text-[11px] font-normal text-nexus-muted bg-nexus-elevated border border-nexus-border rounded px-2 py-1 leading-snug"
+        >
+          {explanation}
+        </span>
+      )}
+    </span>
+  );
+};
+
+export interface CalculationDetailsProps {
+  label: string;
+  formula?: string;
+  status?: string;
+  inputsUsed?: Record<string, unknown>;
+  sources?: Array<{ filename: string; page_or_row: string; field?: string }>;
+  assumptions?: string[];
+  missingFields?: string[];
+}
+
+export const CalculationDetails: React.FC<CalculationDetailsProps> = ({
+  label,
+  formula,
+  status,
+  inputsUsed,
+  sources,
+  assumptions,
+  missingFields,
+}) => {
+  const [open, setOpen] = useState(false);
+  const inputEntries = Object.entries(inputsUsed || {});
+  const isMissing = status === 'cannot_calculate' || (missingFields && missingFields.length > 0);
+  return (
+    <div className="mt-1.5 text-[11px]">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="text-nexus-muted hover:text-nexus-accent underline underline-offset-2 transition-colors duration-150"
+      >
+        {open ? 'Hide calculation details' : `Calculation details${isMissing ? ' (missing data)' : ''}`}
+      </button>
+      {open && (
+        <div
+          aria-label={`Calculation details for ${label}`}
+          className="mt-2 rounded-md border border-nexus-border bg-nexus-elevated/70 p-2.5 space-y-1.5 text-nexus-text"
+        >
+          {formula && (
+            <div>
+              <span className="text-nexus-muted font-medium">Formula: </span>
+              <span className="font-mono text-[10px]">{formula}</span>
+            </div>
+          )}
+          {missingFields && missingFields.length > 0 && (
+            <div className="text-[var(--status-critical)]">
+              <span className="font-medium">Missing: </span>
+              <span>{missingFields.join(', ')}</span>
+            </div>
+          )}
+          {inputEntries.length > 0 && (
+            <div>
+              <span className="text-nexus-muted font-medium">Inputs: </span>
+              <span className="font-mono text-[10px] tabular-nums">
+                {inputEntries
+                  .map(([k, v]) => `${k}=${v === null || v === undefined ? 'missing' : String(v)}`)
+                  .join(', ')}
+              </span>
+            </div>
+          )}
+          {sources && sources.length > 0 && (
+            <div>
+              <span className="text-nexus-muted font-medium">Source: </span>
+              <span className="font-mono text-[10px]">
+                {sources.map((s) => `${s.filename} (${s.page_or_row})`).join('; ')}
+              </span>
+            </div>
+          )}
+          {assumptions && assumptions.length > 0 && (
+            <div>
+              <span className="text-nexus-muted font-medium">Assumptions: </span>
+              <span className="text-nexus-muted">{assumptions.join(' ')}</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

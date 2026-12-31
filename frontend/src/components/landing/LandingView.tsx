@@ -44,11 +44,6 @@ const ARCHITECTURE_STEPS = [
 
 const PROOF_METRICS = [
   {
-    value: '0.36 to 0.97',
-    label: 'Overall benchmark score',
-    detail: 'Single-agent RAG vs. graph-enhanced multi-agent RAG across 33 cases',
-  },
-  {
     value: '100%',
     label: 'Numerical accuracy and graph recall',
     detail: 'Deterministic evaluation mode (1.0000 and 1.0000)',
@@ -59,9 +54,9 @@ const PROOF_METRICS = [
     detail: 'Seeded enterprise topology ready on first boot',
   },
   {
-    value: '105 automated tests',
+    value: '107 automated tests',
     label: 'Verified baseline',
-    detail: '76 backend pytest and 29 frontend Vitest tests',
+    detail: '76 backend pytest and 31 frontend Vitest tests',
   },
 ];
 
@@ -171,7 +166,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-6 space-y-6">
               <h1 className="text-3xl sm:text-[44px] font-semibold tracking-tight text-nexus-text leading-[1.12]">
-                Supply-chain risk analysis that checks its own math.
+                Know which supplier can hurt your cash, before it does.
               </h1>
 
               <p className="text-[15px] text-nexus-muted leading-relaxed max-w-xl">
@@ -363,7 +358,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               </a>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
               {PROOF_METRICS.map((m) => (
                 <div key={m.label} className="pt-4 border-t border-nexus-border space-y-1.5">
                   <div className="text-2xl font-semibold tracking-tight text-nexus-text tabular-nums">

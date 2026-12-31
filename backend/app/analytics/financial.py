@@ -1,4 +1,4 @@
-from typing import Optional, Tuple, List
+from typing import Optional, Tuple, List, Dict, Any
 from backend.app.schemas.analytics import (
     FinancialStatementInput,
     MetricResult,
@@ -18,20 +18,29 @@ def _safe_divide(
     unit: str = "ratio",
     round_digits: int = 4,
     multiplier: float = 1.0,
+    num_name: str = "numerator",
+    den_name: str = "denominator",
+    source_meta: Optional[List[Dict[str, str]]] = None,
+    assumptions: Optional[List[str]] = None,
 ) -> MetricResult:
     """Safely divide two numbers, returning a structured MetricResult handling None and zero-division."""
     if numerator is None or denominator is None:
         missing_parts = []
         if numerator is None:
-            missing_parts.append("numerator")
+            missing_parts.append(num_name)
         if denominator is None:
-            missing_parts.append("denominator")
+            missing_parts.append(den_name)
         return MetricResult(
             value=None,
             is_available=False,
+            status="cannot_calculate",
             unit=unit,
             formula=formula,
-            explanation=f"Calculation unavailable due to missing {', '.join(missing_parts)}.",
+            missing_fields=missing_parts,
+            inputs_used={num_name: numerator, den_name: denominator},
+            sources=list(source_meta or []),
+            assumptions=list(assumptions or []),
+            explanation=f"Cannot calculate: missing {', '.join(missing_parts)}.",
             risk_signal="NOT_APPLICABLE",
         )
 
@@ -39,9 +48,14 @@ def _safe_divide(
         return MetricResult(
             value=None,
             is_available=False,
+            status="cannot_calculate",
             unit=unit,
             formula=formula,
-            explanation="Denominator is zero; arithmetic division is undefined.",
+            missing_fields=[f"{den_name} (cannot be 0)"],
+            inputs_used={num_name: numerator, den_name: denominator},
+            sources=list(source_meta or []),
+            assumptions=list(assumptions or []),
+            explanation=f"Cannot calculate: Denominator is zero ({den_name}); division is undefined.",
             risk_signal="CRITICAL",
         )
 
@@ -49,8 +63,13 @@ def _safe_divide(
     return MetricResult(
         value=calculated,
         is_available=True,
+        status="calculated",
         unit=unit,
         formula=formula,
+        missing_fields=[],
+        inputs_used={num_name: numerator, den_name: denominator},
+        sources=list(source_meta or []),
+        assumptions=list(assumptions or []),
         explanation=f"Calculated as {numerator:,.2f} / {denominator:,.2f}"
         + (f" * {multiplier}" if multiplier != 1.0 else "")
         + f" = {calculated}{'%' if unit == 'percentage' else ''}.",
@@ -61,7 +80,13 @@ class FinancialIntelligenceEngine:
     """Deterministic financial analytics engine for liquidity, profitability, efficiency, solvency, and distress scoring."""
 
     @classmethod
-    def analyze(cls, data: FinancialStatementInput) -> FinancialAnalysisReport:
+    def analyze(
+        cls,
+        data: FinancialStatementInput,
+        strict_missing: bool = False,
+        source_meta: Optional[List[Dict[str, str]]] = None,
+        currency: Optional[str] = None,
+    ) -> FinancialAnalysisReport:
         # Pre-process / derive totals where missing and mathematically certain
         current_assets = data.current_assets
         current_liabilities = data.current_liabilities
@@ -70,12 +95,18 @@ class FinancialIntelligenceEngine:
         cogs = data.cogs
         net_income = data.net_income
         days = data.days_in_period
+        srcs = list(source_meta or [])
+        unit_money = currency or "USD"
 
-        # Compute Total Liabilities if missing but components exist
+        # Compute Total Liabilities if missing (never fabricate 0 in strict mode)
         total_liabilities = data.total_liabilities
         if total_liabilities is None and current_liabilities is not None:
-            lt_debt = data.long_term_debt or 0.0
-            total_liabilities = current_liabilities + lt_debt
+            if strict_missing:
+                if data.long_term_debt is not None:
+                    total_liabilities = current_liabilities + data.long_term_debt
+            else:
+                lt_debt = data.long_term_debt or 0.0
+                total_liabilities = current_liabilities + lt_debt
 
         # Compute Total Equity if missing
         total_equity = data.total_equity
@@ -87,13 +118,17 @@ class FinancialIntelligenceEngine:
         if gross_profit is None and revenue is not None and cogs is not None:
             gross_profit = revenue - cogs
 
-        # Compute Total Debt if missing
+        # Compute Total Debt if missing (never fabricate 0 in strict mode)
         total_debt = data.total_debt
         if total_debt is None:
-            st_debt = data.short_term_debt or 0.0
-            lt_debt = data.long_term_debt or 0.0
-            if data.short_term_debt is not None or data.long_term_debt is not None:
-                total_debt = st_debt + lt_debt
+            if strict_missing:
+                if data.short_term_debt is not None and data.long_term_debt is not None:
+                    total_debt = data.short_term_debt + data.long_term_debt
+            else:
+                st_debt = data.short_term_debt or 0.0
+                lt_debt = data.long_term_debt or 0.0
+                if data.short_term_debt is not None or data.long_term_debt is not None:
+                    total_debt = st_debt + lt_debt
 
         # ----------------------------------------------------
         # 1. LIQUIDITY ANALYSIS
@@ -105,18 +140,30 @@ class FinancialIntelligenceEngine:
             working_capital = MetricResult(
                 value=wc_val,
                 is_available=True,
-                unit="USD",
+                status="calculated",
+                unit=unit_money,
                 formula="Current Assets - Current Liabilities",
-                explanation=f"{current_assets:,.2f} - {current_liabilities:,.2f} = ${wc_val:,.2f}",
+                inputs_used={"current_assets": current_assets, "current_liabilities": current_liabilities},
+                sources=srcs,
+                explanation=f"{current_assets:,.2f} - {current_liabilities:,.2f} = {unit_money} {wc_val:,.2f}",
                 risk_signal=wc_signal,
             )
         else:
+            wc_missing = []
+            if current_assets is None:
+                wc_missing.append("current_assets")
+            if current_liabilities is None:
+                wc_missing.append("current_liabilities")
             working_capital = MetricResult(
                 value=None,
                 is_available=False,
-                unit="USD",
+                status="cannot_calculate",
+                unit=unit_money,
                 formula="Current Assets - Current Liabilities",
-                explanation="Current Assets or Current Liabilities not provided.",
+                missing_fields=wc_missing,
+                inputs_used={"current_assets": current_assets, "current_liabilities": current_liabilities},
+                sources=srcs,
+                explanation=f"Cannot calculate Working Capital: missing {', '.join(wc_missing)}.",
                 risk_signal="NOT_APPLICABLE",
             )
 
@@ -125,6 +172,9 @@ class FinancialIntelligenceEngine:
             current_assets,
             current_liabilities,
             formula="Current Assets / Current Liabilities",
+            num_name="current_assets",
+            den_name="current_liabilities",
+            source_meta=srcs,
         )
         if current_ratio.value is not None:
             if current_ratio.value >= 1.5:
@@ -138,20 +188,26 @@ class FinancialIntelligenceEngine:
 
         # Quick Ratio (Acid-Test)
         quick_assets = None
+        quick_num_label = "current_assets - inventory"
         if current_assets is not None and data.inventory is not None:
             quick_assets = current_assets - data.inventory
         elif data.cash_and_equivalents is not None and data.accounts_receivable is not None:
-            quick_assets = (
-                data.cash_and_equivalents
-                + (data.marketable_securities or 0.0)
-                + data.accounts_receivable
-            )
+            mkt = data.marketable_securities if strict_missing else (data.marketable_securities or 0.0)
+            if not strict_missing or mkt is not None:
+                quick_assets = data.cash_and_equivalents + (mkt or 0.0) + data.accounts_receivable
+                quick_num_label = "cash_and_equivalents + marketable_securities + accounts_receivable"
 
         quick_ratio = _safe_divide(
             quick_assets,
             current_liabilities,
             formula="(Current Assets - Inventory) / Current Liabilities",
+            num_name=quick_num_label,
+            den_name="current_liabilities",
+            source_meta=srcs,
         )
+        if quick_ratio.value is None and current_assets is not None and data.inventory is None:
+            quick_ratio.missing_fields = ["inventory"] + (["current_liabilities"] if current_liabilities is None else [])
+            quick_ratio.explanation = f"Cannot calculate Quick Ratio: missing {', '.join(quick_ratio.missing_fields)}."
         if quick_ratio.value is not None:
             if quick_ratio.value >= 1.0:
                 quick_ratio.risk_signal = "HEALTHY"
@@ -168,6 +224,9 @@ class FinancialIntelligenceEngine:
             cash_val,
             current_liabilities,
             formula="(Cash + Marketable Securities) / Current Liabilities",
+            num_name="cash_and_equivalents",
+            den_name="current_liabilities",
+            source_meta=srcs,
         )
         if cash_ratio.value is not None:
             if cash_ratio.value >= 0.2:
@@ -196,6 +255,9 @@ class FinancialIntelligenceEngine:
             unit="percentage",
             multiplier=100.0,
             round_digits=2,
+            num_name="gross_profit",
+            den_name="revenue",
+            source_meta=srcs,
         )
         if gross_margin.value is not None:
             gross_margin.risk_signal = "HEALTHY" if gross_margin.value >= 30.0 else "MODERATE"
@@ -207,6 +269,9 @@ class FinancialIntelligenceEngine:
             unit="percentage",
             multiplier=100.0,
             round_digits=2,
+            num_name="operating_income",
+            den_name="revenue",
+            source_meta=srcs,
         )
         if operating_margin.value is not None:
             operating_margin.risk_signal = (
@@ -222,6 +287,9 @@ class FinancialIntelligenceEngine:
             unit="percentage",
             multiplier=100.0,
             round_digits=2,
+            num_name="net_income",
+            den_name="revenue",
+            source_meta=srcs,
         )
         if net_margin.value is not None:
             net_margin.risk_signal = (
@@ -237,6 +305,9 @@ class FinancialIntelligenceEngine:
             unit="percentage",
             multiplier=100.0,
             round_digits=2,
+            num_name="net_income",
+            den_name="total_assets",
+            source_meta=srcs,
         )
         roe = _safe_divide(
             net_income,
@@ -245,6 +316,9 @@ class FinancialIntelligenceEngine:
             unit="percentage",
             multiplier=100.0,
             round_digits=2,
+            num_name="net_income",
+            den_name="total_equity",
+            source_meta=srcs,
         )
 
         prof_summary = f"Operating Margin is {operating_margin.value or 'N/A'}% with Net Margin of {net_margin.value or 'N/A'}%."
@@ -267,6 +341,10 @@ class FinancialIntelligenceEngine:
             unit="days",
             multiplier=float(days),
             round_digits=1,
+            num_name="accounts_receivable",
+            den_name="revenue",
+            source_meta=srcs,
+            assumptions=[f"Period length = {days} days."],
         )
         dio = _safe_divide(
             data.inventory,
@@ -275,6 +353,10 @@ class FinancialIntelligenceEngine:
             unit="days",
             multiplier=float(days),
             round_digits=1,
+            num_name="inventory",
+            den_name="cogs",
+            source_meta=srcs,
+            assumptions=[f"Period length = {days} days."],
         )
         dpo = _safe_divide(
             data.accounts_payable,
@@ -283,6 +365,10 @@ class FinancialIntelligenceEngine:
             unit="days",
             multiplier=float(days),
             round_digits=1,
+            num_name="accounts_payable",
+            den_name="cogs",
+            source_meta=srcs,
+            assumptions=[f"Period length = {days} days."],
         )
 
         # Cash Conversion Cycle (CCC = DIO + DSO - DPO)
@@ -291,18 +377,27 @@ class FinancialIntelligenceEngine:
             ccc = MetricResult(
                 value=ccc_val,
                 is_available=True,
+                status="calculated",
                 unit="days",
                 formula="DIO + DSO - DPO",
+                inputs_used={"dio": dio.value, "dso": dso.value, "dpo": dpo.value},
+                sources=srcs,
+                assumptions=[f"Period length = {days} days."],
                 explanation=f"{dio.value} (DIO) + {dso.value} (DSO) - {dpo.value} (DPO) = {ccc_val} days.",
                 risk_signal="HEALTHY" if ccc_val < 60 else ("MODERATE" if ccc_val < 90 else "ELEVATED"),
             )
         else:
+            ccc_missing = [n for n, m in (("DIO", dio), ("DSO", dso), ("DPO", dpo)) if not m.is_available]
             ccc = MetricResult(
                 value=None,
                 is_available=False,
+                status="cannot_calculate",
                 unit="days",
                 formula="DIO + DSO - DPO",
-                explanation="One or more components (DIO, DSO, DPO) unavailable.",
+                missing_fields=ccc_missing,
+                inputs_used={"dio": dio.value, "dso": dso.value, "dpo": dpo.value},
+                sources=srcs,
+                explanation=f"Cannot calculate Cash Conversion Cycle: missing {', '.join(ccc_missing)}.",
                 risk_signal="NOT_APPLICABLE",
             )
 
@@ -321,6 +416,9 @@ class FinancialIntelligenceEngine:
             total_debt,
             total_equity,
             formula="Total Debt / Total Equity",
+            num_name="total_debt",
+            den_name="total_equity",
+            source_meta=srcs,
         )
         if debt_to_equity.value is not None:
             debt_to_equity.risk_signal = (
@@ -331,6 +429,9 @@ class FinancialIntelligenceEngine:
             total_debt,
             total_assets,
             formula="Total Debt / Total Assets",
+            num_name="total_debt",
+            den_name="total_assets",
+            source_meta=srcs,
         )
         if debt_to_assets.value is not None:
             debt_to_assets.risk_signal = (
@@ -354,19 +455,35 @@ class FinancialIntelligenceEngine:
             equity=data.market_value_equity or total_equity,
             total_liabilities=total_liabilities,
             sales=revenue,
-            net_income=net_income,
+            net_income=None if strict_missing else net_income,
         )
 
         # ----------------------------------------------------
         # 6. COMPOSITE RISK SCORE & VULNERABILITIES
         # ----------------------------------------------------
-        risk_score, risk_level, vulnerabilities = cls._compute_composite_risk(
-            liquidity=liquidity,
-            profitability=profitability,
-            efficiency=efficiency,
-            solvency=solvency,
-            altman=altman,
+        all_metrics = [
+            working_capital, current_ratio, quick_ratio, cash_ratio,
+            gross_margin, operating_margin, net_margin, roa, roe,
+            dso, dio, dpo, ccc, debt_to_equity, debt_to_assets,
+        ]
+        available_count = sum(1 for m in all_metrics if m.is_available)
+        missing_inputs = sorted(
+            {mf for m in all_metrics if not m.is_available for mf in m.missing_fields}
         )
+        if strict_missing and available_count == 0:
+            risk_score: Optional[float] = None
+            risk_level = "CANNOT_CALCULATE"
+            vulnerabilities: List[str] = ["Cannot calculate composite financial risk: all required line items are missing."]
+            data_status = "missing_data"
+        else:
+            risk_score, risk_level, vulnerabilities = cls._compute_composite_risk(
+                liquidity=liquidity,
+                profitability=profitability,
+                efficiency=efficiency,
+                solvency=solvency,
+                altman=altman,
+            )
+            data_status = "ok" if not missing_inputs else "partial"
 
         return FinancialAnalysisReport(
             entity_name=data.entity_name,
@@ -379,6 +496,11 @@ class FinancialIntelligenceEngine:
             composite_financial_risk_score=risk_score,
             risk_level=risk_level,
             key_vulnerabilities=vulnerabilities,
+            currency=unit_money,
+            data_status=data_status,
+            missing_inputs=missing_inputs,
+            sources=srcs,
+            assumptions=[f"Reporting period length: {days} days."] + (list(altman.limitations) if altman.is_available else []),
         )
 
     @staticmethod

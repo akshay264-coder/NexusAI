@@ -2,7 +2,7 @@ from typing import Dict, Any, Optional
 from backend.app.agents.base import BaseAgent
 from backend.app.orchestration.state import InvestigationState, EvidenceItemRef
 from backend.app.schemas.analytics import ScenarioParameters, FinancialStatementInput, InventoryRecord
-from backend.app.analytics.simulation import ScenarioSimulationEngine
+from backend.app.analytics.simulation import ScenarioSimulationEngine, simulate_strict_company_scenario
 from backend.app.analytics.propagation import CrossDomainPropagationEngine
 from backend.app.api.v1.analytics import _load_default_financials, _load_default_inventory
 from backend.app.graph.builder import get_graph_engine
@@ -25,44 +25,68 @@ class ScenarioAgent(BaseAgent):
         )
 
         try:
-            # 1. Resolve Scenario Parameters
+            # 1. Resolve Scenario Parameters & datasets strictly (NO demo fallback for real companies)
+            datasets = state.get("input_datasets") or {}
+            is_demo = datasets.get("is_demo", True)
+            flags = state.get("eval_flags") or {}
             custom_params = state.get("scenario_parameters") or {}
-            params = ScenarioParameters(**custom_params) if custom_params else ScenarioParameters()
+            params = ScenarioParameters(**custom_params) if custom_params else ScenarioParameters(affected_supplier_id="SUP-001" if is_demo else None)
 
-            # 2. Extract baseline financial and inventory data from earlier agent findings or defaults
-            fin_input = _load_default_financials()
-            inv_items = _load_default_inventory()
-
-            # 3. Call deterministic Scenario Simulation Engine (Phase 2 reuse!)
-            sim_result = ScenarioSimulationEngine.simulate(
-                params=params,
-                financial_baseline=fin_input,
-                inventory_items=inv_items,
-            )
+            # 2. Extract baseline financial and inventory data from state (demo fallback ONLY when is_demo=True)
+            if is_demo:
+                fin_input = (
+                    FinancialStatementInput(**datasets["financials"])
+                    if datasets.get("financials")
+                    else _load_default_financials()
+                )
+                inv_items = (
+                    [InventoryRecord(**i) for i in datasets["inventory"]]
+                    if datasets.get("inventory")
+                    else _load_default_inventory()
+                )
+                sim_result = ScenarioSimulationEngine.simulate(
+                    params=params,
+                    financial_baseline=fin_input,
+                    inventory_items=inv_items,
+                )
+            else:
+                fin_input = FinancialStatementInput(**datasets["financials"]) if datasets.get("financials") else None
+                inv_items = [InventoryRecord(**i) for i in datasets.get("inventory", [])]
+                sim_result = simulate_strict_company_scenario(
+                    params=params,
+                    company_id=str(datasets.get("company_id") or ""),
+                    financial_baseline=fin_input,
+                    inventory_items=inv_items,
+                    sources=(datasets.get("financial_sources") or []) + (datasets.get("inventory_sources") or []),
+                    currency=str(datasets.get("currency") or "USD"),
+                )
             state["scenario_findings"] = sim_result.model_dump()
 
             # 4. Call deterministic Cross-Domain Propagation Engine when graph is enabled
-            flags = state.get("eval_flags") or {}
             if flags.get("use_graph", True):
-                prop_engine = CrossDomainPropagationEngine(graph_engine=get_graph_engine())
-                prop_result = prop_engine.trace_disruption(
-                    supplier_id=params.affected_supplier_id or "SUP-001",
-                    disruption_days=params.disruption_duration_days,
-                    alternative_supplier_available=params.alternative_supplier_available,
-                    alternative_lead_time_delay_days=params.alternative_supplier_lead_time_delay_days,
-                )
-                state["propagation_findings"] = prop_result.model_dump()
-
-                graph_ctx = state.get("graph_context") or {}
-                graph_ctx["propagation_summary"] = {
-                    "origin_supplier_id": prop_result.origin_supplier_id,
-                    "found": prop_result.found,
-                    "hop_count": len(prop_result.propagation_chain),
-                    "impacted_components": prop_result.impacted_components,
-                    "impacted_products": prop_result.impacted_products,
-                    "total_financial_exposure_usd": prop_result.total_financial_exposure_usd,
-                }
-                state["graph_context"] = graph_ctx
+                kg = flags.get("graph_engine") or get_graph_engine()
+                target_sid = params.affected_supplier_id or ("SUP-001" if is_demo else (inv_items[0].supplier_id if inv_items else ""))
+                if target_sid:
+                    prop_engine = CrossDomainPropagationEngine(graph_engine=kg)
+                    prop_result = prop_engine.trace_disruption(
+                        supplier_id=target_sid,
+                        disruption_days=params.disruption_duration_days,
+                        alternative_supplier_available=params.alternative_supplier_available,
+                        alternative_lead_time_delay_days=params.alternative_supplier_lead_time_delay_days,
+                    )
+                    state["propagation_findings"] = prop_result.model_dump()
+                    graph_ctx = state.get("graph_context") or {}
+                    graph_ctx["propagation_summary"] = {
+                        "origin_supplier_id": prop_result.origin_supplier_id,
+                        "found": prop_result.found,
+                        "hop_count": len(prop_result.propagation_chain),
+                        "impacted_components": prop_result.impacted_components,
+                        "impacted_products": prop_result.impacted_products,
+                        "total_financial_exposure_usd": prop_result.total_financial_exposure_usd,
+                    }
+                    state["graph_context"] = graph_ctx
+                else:
+                    state["propagation_findings"] = None
             else:
                 state["propagation_findings"] = None
 

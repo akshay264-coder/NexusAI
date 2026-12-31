@@ -25,12 +25,16 @@ class OperationalAgent(BaseAgent):
         )
 
         try:
-            # 1. Resolve inventory records
-            custom_inv = state.get("input_datasets", {}).get("inventory")
-            if custom_inv:
+            # 1. Resolve inventory records strictly (NO demo fallback for real companies)
+            datasets = state.get("input_datasets") or {}
+            is_demo = datasets.get("is_demo", True)
+            custom_inv = datasets.get("inventory")
+            if custom_inv is not None and len(custom_inv) > 0:
                 inventory = [InventoryRecord(**item) for item in custom_inv]
-            else:
+            elif is_demo:
                 inventory = _load_default_inventory()
+            else:
+                inventory = []
 
             # 2. Call deterministic Operational Intelligence Engine (Phase 2 reuse!)
             report = OperationalIntelligenceEngine.analyze(inventory)
@@ -56,7 +60,7 @@ class OperationalAgent(BaseAgent):
             # Graph Context: capture downstream product & revenue paths from bottleneck parts when enabled
             flags = state.get("eval_flags") or {}
             if flags.get("use_graph", True):
-                kg = get_graph_engine()
+                kg = flags.get("graph_engine") or get_graph_engine()
                 ops_paths = []
                 for part in report.parts_at_stockout_risk[:3]:
                     tr = kg.traverse(

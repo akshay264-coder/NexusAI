@@ -30,6 +30,7 @@ class DocumentChunk(BaseModel):
     source_type: str
     entity_associated: Optional[str] = None
     entities_mentioned: List[str] = []
+    company_id: Optional[str] = None
     metadata: Dict[str, Any] = {}
     embedding: Optional[List[float]] = None
 
@@ -51,6 +52,7 @@ class RetrievalQuery(BaseModel):
     top_k: int = Field(default=5, ge=1, le=50)
     filter_entity: Optional[str] = None
     filter_doc_type: Optional[str] = None
+    company_id: Optional[str] = None
     min_score: float = Field(default=0.1, ge=0.0, le=1.0)
     use_hybrid: bool = True
 

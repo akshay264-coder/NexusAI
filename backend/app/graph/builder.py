@@ -7,7 +7,7 @@ from backend.app.analytics.financial import FinancialIntelligenceEngine
 from backend.app.analytics.operational import OperationalIntelligenceEngine
 from backend.app.analytics.supplier import SupplierRiskEngine
 from backend.app.connectors.sources import CONNECTOR_REGISTRY
-from backend.app.graph.engine import KnowledgeGraphEngine
+from backend.app.graph.engine import JsonGraphStorageBackend, KnowledgeGraphEngine
 from backend.app.rag.retriever import default_retriever
 from backend.app.schemas.analytics import (
     FinancialStatementInput,
@@ -611,12 +611,482 @@ def build_knowledge_graph(
     return status
 
 
-# Global managed singleton knowledge graph engine
+# Global managed singleton knowledge graph engine (Demo workspace only)
 default_graph_engine = KnowledgeGraphEngine()
+
+# Per-company isolated knowledge graph engines
+_COMPANY_GRAPH_ENGINES: Dict[str, KnowledgeGraphEngine] = {}
 
 
 def get_graph_engine() -> KnowledgeGraphEngine:
-    """Return the managed singleton knowledge graph engine, building it once if empty."""
+    """Return the managed singleton Demo knowledge graph engine, building it once if empty."""
     if not default_graph_engine._nodes:
         build_knowledge_graph(default_graph_engine, persist=False)
     return default_graph_engine
+
+
+def build_company_knowledge_graph(
+    db: Any,
+    company: Any,
+    engine: Optional[KnowledgeGraphEngine] = None,
+    include_rag: bool = True,
+    persist: bool = True,
+) -> GraphBuildStatus:
+    """Build a strictly isolated knowledge graph from a REAL company's uploaded tables & RAG chunks.
+
+    NEVER creates COMP-APEX, loads synthetic disruption_scenarios.json, or calls external mock connectors.
+    """
+    from backend.app.core.company_data import (
+        load_company_financial_data,
+        load_company_inventory_data,
+        load_company_links_data,
+        load_company_suppliers_data,
+    )
+
+    kg = engine or _COMPANY_GRAPH_ENGINES.get(company.id) or KnowledgeGraphEngine(
+        storage=JsonGraphStorageBackend(Path("data/graphs") / f"{company.id}.json")
+    )
+    kg.clear()
+
+    fin_input, fin_sources, currency, _ = load_company_financial_data(db, company)
+    supp_list, _, _, _ = load_company_suppliers_data(db, company)
+    inv_list, _, _, _ = load_company_inventory_data(db, company)
+    links = load_company_links_data(db, company)
+
+    # Also include raw SQL supplier/inventory rows missing calc fields so graph still reflects uploaded entities
+    from backend.app.models.investigation import CompanyInventory, CompanySupplier
+
+    raw_supps = db.query(CompanySupplier).filter(CompanySupplier.company_id == company.id).all()
+    raw_invs = db.query(CompanyInventory).filter(CompanyInventory.company_id == company.id).all()
+
+    supp_report = SupplierRiskEngine.analyze(supp_list) if supp_list else None
+    ops_report = OperationalIntelligenceEngine.analyze(inv_list) if inv_list else None
+    fin_report = (
+        FinancialIntelligenceEngine.analyze(fin_input, strict_missing=True, source_meta=fin_sources, currency=currency)
+        if fin_input
+        else None
+    )
+
+    comp_id = f"COMP-{_slug(company.slug or company.id)[:24]}"
+    kg.add_node(
+        GraphNode(
+            id=comp_id,
+            canonical_id=comp_id,
+            node_type=NodeType.COMPANY,
+            name=company.name,
+            aliases=[company.name],
+            attributes={
+                "company_id": company.id,
+                "currency": currency,
+                "period": fin_input.period if fin_input else None,
+                "revenue_usd": fin_input.revenue if fin_input else None,
+                "composite_risk_score": fin_report.composite_financial_risk_score if fin_report else None,
+                "risk_level": fin_report.risk_level if fin_report else "CANNOT_CALCULATE",
+            },
+            source_ids=[s.get("filename", "") for s in fin_sources if s.get("filename")],
+        )
+    )
+
+    # Financial nodes strictly if financials uploaded
+    if fin_input and fin_report:
+        fin_nodes = [
+            ("FIN-REVENUE", f"{company.name} Revenue", {"value_usd": fin_input.revenue, "period": fin_input.period, "currency": currency}),
+            ("FIN-WORKING-CAPITAL", "Working Capital", {"value_usd": fin_report.liquidity.working_capital.value, "current_ratio": fin_report.liquidity.current_ratio.value, "currency": currency}),
+            ("FIN-CASH-FLOW", "Cash & Operating Liquidity", {"cash_balance_usd": fin_input.cash_and_equivalents, "operating_cash_flow_usd": fin_input.operating_cash_flow, "currency": currency}),
+        ]
+        for fid, fname, fattrs in fin_nodes:
+            kg.add_node(
+                GraphNode(
+                    id=fid,
+                    canonical_id=fid,
+                    node_type=NodeType.FINANCIAL_METRIC,
+                    name=fname,
+                    attributes=fattrs,
+                    source_ids=[s.get("filename", "") for s in fin_sources],
+                )
+            )
+        for eid, src, tgt, rel, desc in [
+            ("EDGE-COMP-REV", comp_id, "FIN-REVENUE", RelationshipType.DEPENDS_ON, "Company revenue"),
+            ("EDGE-REV-WC", "FIN-REVENUE", "FIN-WORKING-CAPITAL", RelationshipType.AFFECTS, "Revenue supports working capital"),
+            ("EDGE-WC-CASH", "FIN-WORKING-CAPITAL", "FIN-CASH-FLOW", RelationshipType.AFFECTS, "Working capital supports cash liquidity"),
+        ]:
+            kg.add_edge(
+                GraphEdge(
+                    id=eid,
+                    source_id=src,
+                    target_id=tgt,
+                    relationship_type=rel,
+                    attributes={"company_id": company.id},
+                    provenance=EdgeProvenance(
+                        provenance_type=ProvenanceType.CALCULATED,
+                        dataset_name=fin_sources[0]["filename"] if fin_sources else "financials",
+                        record_id=fin_sources[0]["page_or_row"] if fin_sources else fin_input.period,
+                        supporting_text=desc,
+                        extraction_method="FinancialIntelligenceEngine",
+                        observation_mode="calculated",
+                    ),
+                    confidence_score=0.95,
+                )
+            )
+
+    supp_rank_map = {s.supplier_id: s for s in supp_report.supplier_rankings} if supp_report else {}
+    countries_added = set()
+    for sup in raw_supps:
+        ranking = supp_rank_map.get(sup.supplier_id)
+        kg.add_node(
+            GraphNode(
+                id=sup.supplier_id,
+                canonical_id=sup.supplier_id,
+                node_type=NodeType.SUPPLIER,
+                name=sup.name,
+                aliases=[sup.name, sup.supplier_id],
+                attributes={
+                    "company_id": company.id,
+                    "country": sup.country,
+                    "category": sup.category,
+                    "tier": sup.tier,
+                    "lead_time_days": sup.lead_time_days,
+                    "single_source": sup.single_source,
+                    "reliability_score": sup.reliability_score,
+                    "annual_spend_usd": sup.annual_spend,
+                    "currency": sup.currency,
+                    "criticality_score": ranking.criticality_score if ranking else None,
+                    "criticality_tier": ranking.criticality_tier if ranking else None,
+                    "source_file": sup.source_filename,
+                    "source_row": sup.source_row,
+                    "uploaded": True,
+                },
+                source_ids=[sup.source_id] if sup.source_id else [],
+            )
+        )
+        kg.add_edge(
+            GraphEdge(
+                id=f"EDGE-COMP-DEP-{sup.supplier_id}",
+                source_id=comp_id,
+                target_id=sup.supplier_id,
+                relationship_type=RelationshipType.DEPENDS_ON,
+                attributes={"company_id": company.id, "annual_spend": sup.annual_spend},
+                provenance=EdgeProvenance(
+                    provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                    dataset_name=sup.source_filename or "suppliers",
+                    record_id=sup.source_row or sup.supplier_id,
+                    supporting_text=f"Supplier {sup.name} ({sup.supplier_id})",
+                    extraction_method="company_dataset_upload",
+                    observation_mode="observed",
+                ),
+                confidence_score=0.97,
+            )
+        )
+        if sup.country:
+            cid = f"COUNTRY-{_slug(sup.country)}"
+            if cid not in countries_added:
+                kg.add_node(GraphNode(id=cid, canonical_id=cid, node_type=NodeType.COUNTRY, name=sup.country, attributes={"region": sup.country}))
+                countries_added.add(cid)
+            kg.add_edge(
+                GraphEdge(
+                    id=f"EDGE-LOC-{sup.supplier_id}",
+                    source_id=sup.supplier_id,
+                    target_id=cid,
+                    relationship_type=RelationshipType.LOCATED_IN,
+                    provenance=EdgeProvenance(
+                        provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                        dataset_name=sup.source_filename or "suppliers",
+                        record_id=sup.source_row or sup.supplier_id,
+                        supporting_text=f"{sup.name} located in {sup.country}.",
+                        extraction_method="company_dataset_upload",
+                        observation_mode="observed",
+                    ),
+                    confidence_score=0.97,
+                )
+            )
+
+    ops_part_map = {p.part_id: p for p in ops_report.parts_at_stockout_risk} if ops_report else {}
+    products_added = set()
+    for inv in raw_invs:
+        part_risk = ops_part_map.get(inv.part_id)
+        buffer_days = (
+            part_risk.days_of_supply
+            if part_risk
+            else (
+                round(inv.current_stock_units / inv.daily_consumption_units, 1)
+                if inv.current_stock_units is not None and inv.daily_consumption_units and inv.daily_consumption_units > 0
+                else None
+            )
+        )
+        kg.add_node(
+            GraphNode(
+                id=inv.part_id,
+                canonical_id=inv.part_id,
+                node_type=NodeType.COMPONENT,
+                name=inv.part_name,
+                aliases=[inv.part_id, inv.part_name],
+                attributes={
+                    "company_id": company.id,
+                    "unit_cost_usd": inv.unit_cost,
+                    "reorder_lead_time_days": inv.reorder_lead_time_days,
+                    "daily_consumption_units": inv.daily_consumption_units,
+                    "daily_revenue_impact_usd": inv.daily_revenue_impact,
+                    "unit_of_measure": inv.unit_of_measure,
+                    "source_file": inv.source_filename,
+                    "source_row": inv.source_row,
+                    "uploaded": True,
+                },
+                source_ids=[inv.source_id] if inv.source_id else [],
+            )
+        )
+        inv_id = f"INV-{inv.part_id}"
+        kg.add_node(
+            GraphNode(
+                id=inv_id,
+                canonical_id=inv_id,
+                node_type=NodeType.INVENTORY_ITEM,
+                name=f"{inv.part_name} Stock",
+                attributes={
+                    "company_id": company.id,
+                    "part_id": inv.part_id,
+                    "current_stock_units": inv.current_stock_units,
+                    "safety_stock_units": inv.safety_stock_units,
+                    "buffer_days": buffer_days,
+                    "status": part_risk.status if part_risk else "CANNOT_CALCULATE",
+                    "source_file": inv.source_filename,
+                    "source_row": inv.source_row,
+                    "uploaded": True,
+                },
+                source_ids=[inv.source_id] if inv.source_id else [],
+            )
+        )
+        kg.add_edge(
+            GraphEdge(
+                id=f"EDGE-STORED-{inv.part_id}-{inv_id}",
+                source_id=inv.part_id,
+                target_id=inv_id,
+                relationship_type=RelationshipType.STORED_AT,
+                attributes={"buffer_days": buffer_days},
+                provenance=EdgeProvenance(
+                    provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                    dataset_name=inv.source_filename or "inventory",
+                    record_id=inv.source_row or inv.part_id,
+                    supporting_text=f"Stock record for {inv.part_name}",
+                    extraction_method="company_dataset_upload",
+                    observation_mode="observed",
+                ),
+                confidence_score=0.97,
+            )
+        )
+        if inv.supplier_id and kg.get_node(inv.supplier_id):
+            eid = f"EDGE-SUP-{inv.supplier_id}-{inv.part_id}"
+            if not kg.get_edge(eid):
+                kg.add_edge(
+                    GraphEdge(
+                        id=eid,
+                        source_id=inv.supplier_id,
+                        target_id=inv.part_id,
+                        relationship_type=RelationshipType.SUPPLIES,
+                        provenance=EdgeProvenance(
+                            provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                            dataset_name=inv.source_filename or "inventory",
+                            record_id=inv.source_row or inv.part_id,
+                            supporting_text=f"{inv.supplier_id} supplies {inv.part_id}",
+                            extraction_method="company_dataset_upload",
+                            observation_mode="observed",
+                        ),
+                        confidence_score=0.97,
+                    )
+                )
+        if inv.finished_product:
+            prod_id = f"PROD-{_slug(inv.finished_product)}"
+            if prod_id not in products_added:
+                kg.add_node(
+                    GraphNode(
+                        id=prod_id,
+                        canonical_id=prod_id,
+                        node_type=NodeType.PRODUCT,
+                        name=inv.finished_product,
+                        attributes={"daily_revenue_impact_usd": inv.daily_revenue_impact, "uploaded": True},
+                    )
+                )
+                products_added.add(prod_id)
+                if kg.get_node("FIN-REVENUE"):
+                    kg.add_edge(
+                        GraphEdge(
+                            id=f"EDGE-{prod_id}-REV",
+                            source_id=prod_id,
+                            target_id="FIN-REVENUE",
+                            relationship_type=RelationshipType.AFFECTS,
+                            provenance=EdgeProvenance(
+                                provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                                dataset_name=inv.source_filename or "inventory",
+                                record_id=inv.source_row or inv.part_id,
+                                supporting_text=f"{inv.finished_product} impacts revenue",
+                                extraction_method="company_dataset_upload",
+                                observation_mode="observed",
+                            ),
+                            confidence_score=0.95,
+                        )
+                    )
+            eid_p = f"EDGE-PROD-{inv_id}-{prod_id}"
+            if not kg.get_edge(eid_p):
+                kg.add_edge(
+                    GraphEdge(
+                        id=eid_p,
+                        source_id=inv_id,
+                        target_id=prod_id,
+                        relationship_type=RelationshipType.PRODUCES,
+                        provenance=EdgeProvenance(
+                            provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                            dataset_name=inv.source_filename or "inventory",
+                            record_id=inv.source_row or inv.part_id,
+                            supporting_text=f"{inv.part_name} builds {inv.finished_product}",
+                            extraction_method="company_dataset_upload",
+                            observation_mode="observed",
+                        ),
+                        confidence_score=0.96,
+                    )
+                )
+
+    # Explicit Supply Link file edges (Supplier -> Part -> Product)
+    for lk in links:
+        prod_id = f"PROD-{_slug(lk.product_name)}"
+        if prod_id not in products_added:
+            kg.add_node(
+                GraphNode(
+                    id=prod_id,
+                    canonical_id=prod_id,
+                    node_type=NodeType.PRODUCT,
+                    name=lk.product_name,
+                    attributes={"daily_revenue_impact_usd": lk.daily_revenue_impact, "source_file": lk.source_filename, "source_row": lk.source_row, "uploaded": True},
+                    source_ids=[lk.source_id] if lk.source_id else [],
+                )
+            )
+            products_added.add(prod_id)
+            if kg.get_node("FIN-REVENUE"):
+                kg.add_edge(
+                    GraphEdge(
+                        id=f"EDGE-{prod_id}-REV",
+                        source_id=prod_id,
+                        target_id="FIN-REVENUE",
+                        relationship_type=RelationshipType.AFFECTS,
+                        provenance=EdgeProvenance(
+                            provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                            dataset_name=lk.source_filename or "links",
+                            record_id=lk.source_row or prod_id,
+                            supporting_text=f"{lk.product_name} revenue linkage",
+                            extraction_method="company_link_upload",
+                            observation_mode="observed",
+                        ),
+                        confidence_score=0.96,
+                    )
+                )
+        if kg.get_node(lk.supplier_id) and kg.get_node(lk.part_id):
+            eid_s = f"EDGE-SUP-{lk.supplier_id}-{lk.part_id}"
+            if not kg.get_edge(eid_s):
+                kg.add_edge(
+                    GraphEdge(
+                        id=eid_s,
+                        source_id=lk.supplier_id,
+                        target_id=lk.part_id,
+                        relationship_type=RelationshipType.SUPPLIES,
+                        attributes={"allocation_pct": lk.allocation_pct, "lead_time_days": lk.lead_time_days},
+                        provenance=EdgeProvenance(
+                            provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                            dataset_name=lk.source_filename or "links",
+                            record_id=lk.source_row or eid_s,
+                            supporting_text=f"{lk.supplier_id} -> {lk.part_id}",
+                            extraction_method="company_link_upload",
+                            observation_mode="observed",
+                        ),
+                        confidence_score=0.98,
+                    )
+                )
+        inv_id = f"INV-{lk.part_id}"
+        src_for_prod = inv_id if kg.get_node(inv_id) else lk.part_id
+        if kg.get_node(src_for_prod):
+            eid_l = f"EDGE-PROD-{src_for_prod}-{prod_id}"
+            if not kg.get_edge(eid_l):
+                kg.add_edge(
+                    GraphEdge(
+                        id=eid_l,
+                        source_id=src_for_prod,
+                        target_id=prod_id,
+                        relationship_type=RelationshipType.PRODUCES,
+                        provenance=EdgeProvenance(
+                            provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                            dataset_name=lk.source_filename or "links",
+                            record_id=lk.source_row or eid_l,
+                            supporting_text=f"{lk.part_id} -> {lk.product_name}",
+                            extraction_method="company_link_upload",
+                            observation_mode="observed",
+                        ),
+                        confidence_score=0.98,
+                    )
+                )
+
+    # Company-only RAG document linkage
+    rag_links = 0
+    if include_rag and default_retriever.chunks:
+        seen_docs = set()
+        for chunk in default_retriever.chunks:
+            chunk_comp = chunk.company_id or (chunk.metadata or {}).get("company_id")
+            if chunk_comp != company.id:
+                continue
+            doc_node_id = f"DOC-{_slug(chunk.doc_id[:12])}"
+            if doc_node_id not in seen_docs:
+                kg.add_node(
+                    GraphNode(
+                        id=doc_node_id,
+                        canonical_id=doc_node_id,
+                        node_type=NodeType.DOCUMENT,
+                        name=chunk.filename,
+                        attributes={"source_type": chunk.source_type, "doc_id": chunk.doc_id, "uploaded": True},
+                        source_ids=[chunk.doc_id],
+                    )
+                )
+                seen_docs.add(doc_node_id)
+                kg.add_edge(
+                    GraphEdge(
+                        id=f"EDGE-RAG-{doc_node_id}-{comp_id}",
+                        source_id=doc_node_id,
+                        target_id=comp_id,
+                        relationship_type=RelationshipType.SUPPORTS,
+                        provenance=EdgeProvenance(
+                            provenance_type=ProvenanceType.SOURCE_SUPPORTED,
+                            source_doc_id=chunk.doc_id,
+                            rag_chunk_id=chunk.chunk_id,
+                            supporting_text=chunk.text[:240],
+                            extraction_method="company_rag_linkage",
+                            observation_mode="observed",
+                        ),
+                        confidence_score=0.92,
+                    )
+                )
+                rag_links += 1
+
+    persisted_path = kg.save() if persist else None
+    _COMPANY_GRAPH_ENGINES[company.id] = kg
+    stats = kg.get_statistics()
+    status = GraphBuildStatus(
+        status="BUILT",
+        nodes_created=stats.total_nodes,
+        edges_created=stats.total_edges,
+        suppliers_indexed=len(raw_supps),
+        components_indexed=len(raw_invs),
+        rag_links_created=rag_links,
+        connector_links_created=0,
+        persisted_path=persisted_path,
+    )
+    kg.last_build_status = status.model_dump()
+    return status
+
+
+def get_company_graph_engine(db: Any, company: Any) -> KnowledgeGraphEngine:
+    """Return the isolated knowledge graph for the active company workspace."""
+    if company is None or not hasattr(company, "is_demo") or getattr(company, "is_demo", False):
+        return get_graph_engine()
+    kg = _COMPANY_GRAPH_ENGINES.get(company.id)
+    if kg is None:
+        kg = KnowledgeGraphEngine(
+            storage=JsonGraphStorageBackend(Path("data/graphs") / f"{company.id}.json")
+        )
+        _COMPANY_GRAPH_ENGINES[company.id] = kg
+    build_company_knowledge_graph(db, company, engine=kg, persist=False)
+    return kg

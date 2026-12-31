@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactFlow, {
   Background,
   Controls,
@@ -22,25 +22,26 @@ import {
   ProvenanceBadge,
   Select,
   Tabs,
+  formatCurrency,
   useToast,
 } from '../components/common/UI';
 import { useTheme } from '../context/ThemeContext';
 
 const NODE_TYPE_COLORS: Record<string, string> = {
-  Supplier: '#B45309',
-  Component: '#2563EB',
-  Material: '#52525B',
-  InventoryItem: '#059669',
-  Facility: '#3F3F46',
-  Product: '#18181B',
-  FinancialMetric: '#DC2626',
-  Risk: '#B91C1C',
-  Event: '#C2410C',
-  Scenario: '#71717A',
-  Document: '#71717A',
+  Supplier: '#92400E',
+  Component: '#1D4ED8',
+  Material: '#475569',
+  InventoryItem: '#047857',
+  Facility: '#334155',
+  Product: '#0F172A',
+  FinancialMetric: '#B91C1C',
+  Risk: '#991B1B',
+  Event: '#9A3412',
+  Scenario: '#526071',
+  Document: '#526071',
   Country: '#047857',
   Port: '#334155',
-  Company: '#18181B',
+  Company: '#0F172A',
 };
 
 const COLUMN_ORDER: Record<string, number> = {
@@ -58,14 +59,95 @@ const COLUMN_ORDER: Record<string, number> = {
   Risk: 5,
 };
 
+const RISK_TIER_RANK: Record<string, number> = {
+  CRITICAL: 4,
+  HIGH: 3,
+  MEDIUM: 2,
+  MODERATE: 2,
+  LOW: 1,
+};
+
+function pickHighestRiskNode(nodes: GraphNode[]): GraphNode | null {
+  if (nodes.length === 0) return null;
+  const suppliers = nodes.filter((n) => n.node_type === 'Supplier');
+  const pool = suppliers.length > 0 ? suppliers : nodes;
+  return [...pool].sort((a, b) => {
+    const aa = a.attributes || {};
+    const ab = b.attributes || {};
+    const critDiff = Number(ab.criticality_score ?? -1) - Number(aa.criticality_score ?? -1);
+    if (critDiff !== 0) return critDiff;
+    const riskA = RISK_TIER_RANK[String(aa.risk_level ?? aa.criticality_tier ?? '').toUpperCase()] ?? 0;
+    const riskB = RISK_TIER_RANK[String(ab.risk_level ?? ab.criticality_tier ?? '').toUpperCase()] ?? 0;
+    if (riskB !== riskA) return riskB - riskA;
+    const spendA = Number(aa.annual_spend_usd ?? aa.spend_share_pct ?? -1);
+    const spendB = Number(ab.annual_spend_usd ?? ab.spend_share_pct ?? -1);
+    return spendB - spendA;
+  })[0];
+}
+
+const LABEL_ACRONYMS: Record<string, string> = {
+  id: 'ID',
+  ids: 'IDs',
+  usd: '(USD)',
+  pct: '(%)',
+  hhi: 'HHI',
+  sku: 'SKU',
+  dos: 'Days of Supply',
+  url: 'URL',
+};
+
+function formatAttributeLabel(key: string): string {
+  return key
+    .split('_')
+    .filter(Boolean)
+    .map((word) => {
+      const lower = word.toLowerCase();
+      if (LABEL_ACRONYMS[lower]) return LABEL_ACRONYMS[lower];
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ');
+}
+
+function formatAttributeValue(key: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return 'Not provided';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') {
+    if (Number.isNaN(value)) return 'Not provided';
+    const lk = key.toLowerCase();
+    if (lk.endsWith('_usd')) return formatCurrency(value, true);
+    if (lk.endsWith('_pct')) return `${value.toFixed(1)}%`;
+    if (lk.endsWith('_days')) return `${value}d`;
+    return value.toLocaleString();
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return 'None';
+    if (value.every((v) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) {
+      return value.join(', ');
+    }
+    return `${value.length} items`;
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return 'None';
+    return entries.map(([k, v]) => `${formatAttributeLabel(k)}: ${formatAttributeValue(k, v)}`).join('; ');
+  }
+  return String(value);
+}
+
+const EXCLUDED_BLAST_RELS = new Set(['LOCATED_IN', 'USES_COMPONENT', 'MENTIONS']);
+
 interface KnowledgeGraphPageProps {
   refreshVersion?: number;
+  focusEntityId?: string | null;
+  onFocusEntityConsumed?: () => void;
   onInvestigateEntity?: (entity: { id: string; name: string; nodeType: string }) => void;
   onInspectGraph?: () => void;
 }
 
 export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
   refreshVersion = 0,
+  focusEntityId = null,
+  onFocusEntityConsumed,
   onInvestigateEntity,
   onInspectGraph,
 }) => {
@@ -78,11 +160,13 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
   const [nodeTypeFilter, setNodeTypeFilter] = useState('ALL');
   const [relTypeFilter, setRelTypeFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState<'overview' | 'focus' | 'trace'>('overview');
+  const [showAllNodes, setShowAllNodes] = useState(false);
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
   const [traceDirection, setTraceDirection] = useState<'downstream' | 'upstream' | 'both'>('downstream');
   const [traceResult, setTraceResult] = useState<TraversalResult | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
+  const hasAutoSelectedRef = useRef(false);
 
   const loadTopology = async () => {
     setLoading(true);
@@ -101,6 +185,34 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
     loadTopology();
   }, [refreshVersion]);
 
+  // Open on the ?entity= deep link if provided, or otherwise the highest-risk supplier path.
+  useEffect(() => {
+    if (!topology || topology.nodes.length === 0) return;
+    if (focusEntityId) {
+      const target =
+        topology.nodes.find((n) => n.id === focusEntityId || n.canonical_id === focusEntityId) || null;
+      if (target) {
+        setSelectedNode(target);
+        setSelectedEdge(null);
+        setShowAllNodes(false);
+        setViewMode('overview');
+        hasAutoSelectedRef.current = true;
+      }
+      onFocusEntityConsumed?.();
+      return;
+    }
+    if (!hasAutoSelectedRef.current) {
+      const highest = pickHighestRiskNode(topology.nodes);
+      if (highest) {
+        setSelectedNode(highest);
+        setSelectedEdge(null);
+        setShowAllNodes(false);
+        setViewMode('overview');
+      }
+      hasAutoSelectedRef.current = true;
+    }
+  }, [topology, focusEntityId, onFocusEntityConsumed]);
+
   const handleRebuild = async () => {
     setRebuilding(true);
     try {
@@ -118,6 +230,7 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
     try {
       const res = await api.traceGraphEntity(entityId, traceDirection, 6);
       setTraceResult(res);
+      onInspectGraph?.();
       pushToast(`Traced ${res.total_paths} causal path(s) across ${res.reachable_nodes.length} nodes.`, 'info');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to trace entity.');
@@ -144,7 +257,6 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
   // Client-side 2-hop downstream blast-radius BFS from selectedNode
   // Excludes structural/geographic metadata edges (e.g. LOCATED_IN) so countries aren't counted as impacted downstream entities
   const blastRadius = useMemo(() => {
-    const EXCLUDED_RELS = new Set(['LOCATED_IN', 'USES_COMPONENT', 'MENTIONS']);
     const hopByNode = new Map<string, number>();
     const edgeSet = new Set<string>();
     if (!topology || !selectedNode) {
@@ -156,7 +268,7 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
       const curr = queue.shift()!;
       if (curr.depth >= 2) continue;
       for (const e of topology.edges) {
-        if (e.source_id === curr.id && !EXCLUDED_RELS.has(e.relationship_type)) {
+        if (e.source_id === curr.id && !EXCLUDED_BLAST_RELS.has(e.relationship_type)) {
           edgeSet.add(e.id);
           const nextDepth = curr.depth + 1;
           const prev = hopByNode.get(e.target_id);
@@ -180,6 +292,7 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
     setSelectedNode(null);
     setSelectedEdge(null);
     setTraceResult(null);
+    setShowAllNodes(true);
     if (viewMode === 'focus') setViewMode('overview');
   };
 
@@ -216,9 +329,13 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
         !search.trim() ||
         n.name.toLowerCase().includes(search.toLowerCase()) ||
         n.id.toLowerCase().includes(search.toLowerCase());
+      const matchesRiskPath =
+        showAllNodes || !selectedNode || search.trim().length > 0 || nodeTypeFilter !== 'ALL'
+          ? true
+          : blastRadius.hopByNode.has(n.id);
       const matchesView =
         viewMode === 'overview'
-          ? true
+          ? matchesRiskPath
           : viewMode === 'focus'
           ? !selectedNode || focusIds.has(n.id)
           : highlightedNodeIds.size === 0 || highlightedNodeIds.has(n.id);
@@ -355,7 +472,7 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
     });
 
     return { flowNodes: rfNodes, flowEdges: rfEdges, nodeTypes: nTypes, relTypes: rTypes };
-  }, [topology, nodeTypeFilter, relTypeFilter, search, viewMode, selectedNode, blastRadius, highlightedNodeIds, highlightedEdgeIds, theme, chartTheme]);
+  }, [topology, nodeTypeFilter, relTypeFilter, search, viewMode, showAllNodes, selectedNode, blastRadius, highlightedNodeIds, highlightedEdgeIds, theme, chartTheme]);
 
   if (loading) return <LoadingState message="Loading enterprise knowledge graph..." />;
   if (error && !topology) return <ErrorBanner message={error} onRetry={loadTopology} />;
@@ -440,6 +557,18 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
                   { id: 'trace', label: 'Trace' },
                 ]}
               />
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-pressed={showAllNodes}
+                onClick={() => {
+                  setShowAllNodes((prev) => !prev);
+                  if (viewMode === 'focus') setViewMode('overview');
+                }}
+              >
+                <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {showAllNodes ? 'Highest-risk path' : 'Show all nodes'}
+              </Button>
               {(traceResult || selectedNode || selectedEdge) && (
                 <Button variant="secondary" size="sm" onClick={handleResetFocus}>
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -588,10 +717,25 @@ export const KnowledgeGraphPage: React.FC<KnowledgeGraphPageProps> = ({
               )}
 
               <div>
-                <div className="text-nexus-muted font-medium mb-1.5">Entity Attributes</div>
-                <pre className="p-3 rounded-md bg-nexus-elevated border border-nexus-border text-[11px] font-mono text-nexus-text overflow-x-auto max-h-60">
-                  {JSON.stringify(selectedNode.attributes, null, 2)}
-                </pre>
+                <div className="text-nexus-muted font-medium mb-1.5">Entity Details</div>
+                {Object.keys(selectedNode.attributes || {}).length > 0 ? (
+                  <dl className="divide-y divide-nexus-border rounded-md bg-nexus-elevated/60 border border-nexus-border max-h-60 overflow-y-auto">
+                    {Object.entries(selectedNode.attributes).map(([key, value]) => (
+                      <div key={key} className="px-3 py-2 flex items-start justify-between gap-3">
+                        <dt className="text-[11px] text-nexus-muted shrink-0">
+                          {formatAttributeLabel(key)}
+                        </dt>
+                        <dd className="text-[11px] font-medium text-nexus-text text-right tabular-nums break-words min-w-0">
+                          {formatAttributeValue(key, value)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="text-[11px] text-nexus-muted italic">
+                    No additional details recorded for this entity.
+                  </p>
+                )}
               </div>
             </div>
           ) : selectedEdge ? (

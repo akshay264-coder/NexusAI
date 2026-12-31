@@ -15,6 +15,11 @@ from backend.app.api.v1.analytics import (
     _load_default_suppliers,
 )
 from backend.app.core.audit import record_audit_event
+from backend.app.core.company_data import (
+    load_company_financial_data,
+    load_company_inventory_data,
+    load_company_suppliers_data,
+)
 from backend.app.core.database import SessionLocal, get_db
 from backend.app.core.llm_provider import LLMProvider
 from backend.app.core.llm_runtime import (
@@ -23,7 +28,8 @@ from backend.app.core.llm_runtime import (
     resolve_effective_provider_and_model,
     update_runtime_llm_config,
 )
-from backend.app.models.investigation import SynthesisFeedback, SynthesisRun, UploadedDataRecord, User
+from backend.app.core.workspace import get_active_company
+from backend.app.models.investigation import Company, SynthesisFeedback, SynthesisRun, UploadedDataRecord, UploadedDataSource, User
 from backend.app.rag.retriever import default_retriever
 from backend.app.schemas.rag import RetrievalQuery
 from backend.app.security.auth import UserRole, require_roles
@@ -50,11 +56,49 @@ class LLMStreamRequest(BaseModel):
     model: Optional[str] = Field(default=None, max_length=128)
     allow_fallback: Optional[bool] = None
     include_enterprise_context: bool = True
+    cloud_consent: Optional[bool] = None
     context: Optional[Dict[str, Any]] = None
 
 
-def _build_enterprise_context_summary() -> str:
-    """Summarize real deterministic analytics so LLM streaming stays grounded in actual metrics."""
+def _build_enterprise_context_summary(db: Optional[Session] = None, company: Optional[Company] = None) -> str:
+    """Summarize real deterministic analytics strictly scoped to the active company workspace."""
+    if company is not None and not company.is_demo and db is not None:
+        fin_input, fin_sources, currency, fin_missing = load_company_financial_data(db, company)
+        supps, _, _, supp_missing = load_company_suppliers_data(db, company)
+        inv_items, _, _, inv_missing = load_company_inventory_data(db, company)
+        lines = [f"Grounded Company Workspace: {company.name} (currency: {currency or company.default_currency})"]
+        if fin_input:
+            fin = FinancialIntelligenceEngine.analyze(fin_input, strict_missing=True, source_meta=fin_sources, currency=currency)
+            cr = fin.liquidity.current_ratio.value
+            wc = fin.liquidity.working_capital.value
+            z = fin.altman_z_score.z_score
+            lines.append(
+                f"- Financials ({fin.period}): Current Ratio {f'{cr:.4f}x' if cr is not None else 'Cannot calculate'}, "
+                f"Working Capital {f'{currency} {wc:,.0f}' if wc is not None else 'Cannot calculate'}, "
+                f"Altman Z-Score {z if z is not None else 'Cannot calculate'}, "
+                f"Risk {fin.composite_financial_risk_score if fin.composite_financial_risk_score is not None else 'Cannot calculate'} ({fin.risk_level})."
+            )
+        else:
+            lines.append(f"- Financials: Cannot calculate (missing: {', '.join(fin_missing)}).")
+        if supps:
+            sup = SupplierRiskEngine.analyze(supps)
+            lines.append(
+                f"- Suppliers: {sup.total_suppliers} vendors ({currency} {sup.total_annual_spend_usd:,.0f} spend), "
+                f"HHI {sup.herfindahl_hirschman_index:.1f} ({sup.hhi_market_concentration}), "
+                f"Single-source {sup.single_source_spend_pct:.2f}%, Top critical: {', '.join(sup.top_critical_suppliers) or 'None'}."
+            )
+        else:
+            lines.append(f"- Suppliers: Cannot calculate (missing: {', '.join(supp_missing)}).")
+        if inv_items:
+            ops = OperationalIntelligenceEngine.analyze(inv_items)
+            lines.append(
+                f"- Operations: Min Days of Supply {ops.minimum_days_of_supply:.1f}d, "
+                f"Primary bottleneck: {ops.critical_bottleneck_part or 'None'}."
+            )
+        else:
+            lines.append(f"- Operations: Cannot calculate (missing: {', '.join(inv_missing)}).")
+        return "\n".join(lines)
+
     try:
         fin = FinancialIntelligenceEngine.analyze(_load_default_financials())
         sup = SupplierRiskEngine.analyze(_load_default_suppliers())
@@ -62,7 +106,7 @@ def _build_enterprise_context_summary() -> str:
         cr = fin.liquidity.current_ratio.value
         z = fin.altman_z_score.z_score
         return (
-            f"Grounded NexusAI Baseline ({fin.entity_name}, {fin.period}):\n"
+            f"Grounded NexusAI Demo Baseline ({fin.entity_name}, {fin.period}):\n"
             f"- Liquidity: Current Ratio {cr:.4f}x, Working Capital ${fin.liquidity.working_capital.value:,.0f}, "
             f"Altman Z-Score {z if z is not None else 'Unavailable'} ({fin.altman_z_score.zone}), "
             f"Financial Risk {fin.composite_financial_risk_score:.1f}/100 ({fin.risk_level}).\n"
@@ -139,13 +183,20 @@ def put_llm_config(
     return _apply_config_update(payload, db, user)
 
 
-def _retrieve_citations_for_prompt(prompt: str, db: Session, top_k: int = 5) -> List[Dict[str, Any]]:
-    """Retrieve grounded evidence citations across seed corpus and newly uploaded sources."""
+def _retrieve_citations_for_prompt(
+    prompt: str,
+    db: Session,
+    top_k: int = 5,
+    company_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Retrieve grounded evidence citations strictly scoped to the active company workspace."""
     citations: List[Dict[str, Any]] = []
     seen_ids = set()
 
     try:
-        hits = default_retriever.search(RetrievalQuery(query=prompt, top_k=top_k, min_score=0.0, use_hybrid=True))
+        hits = default_retriever.search(
+            RetrievalQuery(query=prompt, top_k=top_k, min_score=0.0, use_hybrid=True, company_id=company_id)
+        )
     except Exception:
         hits = []
 
@@ -169,15 +220,13 @@ def _retrieve_citations_for_prompt(prompt: str, db: Session, top_k: int = 5) -> 
             }
         )
 
-    # Supplement from SQL uploaded records if retriever hasn't indexed them (e.g. cold restart)
+    # Supplement ONLY from this company's SQL uploaded records if retriever hasn't indexed them
     if len(citations) < top_k:
         try:
-            q_rows = (
-                db.query(UploadedDataRecord)
-                .order_by(UploadedDataRecord.created_at.desc())
-                .limit(20)
-                .all()
-            )
+            q = db.query(UploadedDataRecord).join(UploadedDataSource, UploadedDataRecord.source_id == UploadedDataSource.id)
+            if company_id is not None:
+                q = q.filter(UploadedDataSource.company_id == company_id)
+            q_rows = q.order_by(UploadedDataRecord.created_at.desc()).limit(20).all()
             prompt_tokens = {w for w in prompt.lower().split() if len(w) > 3}
             for rec in q_rows:
                 evid = f"EVID-{rec.vector_chunk_id or rec.id}"
@@ -215,8 +264,9 @@ async def stream_llm_response(
     payload: LLMStreamRequest,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    company: Company = Depends(get_active_company),
 ):
-    """Stream token-by-token LLM output via Server-Sent Events with inline citations and run persistence."""
+    """Stream token-by-token LLM output via SSE with local-first cloud consent gate and company isolation."""
     state = get_runtime_llm_config()
     eff_mode, eff_provider, eff_model = resolve_effective_provider_and_model(
         mode=payload.mode,
@@ -224,6 +274,31 @@ async def stream_llm_response(
         model=payload.model,
     )
     allow_fb = state["allow_fallback"] if payload.allow_fallback is None else payload.allow_fallback
+
+    # Local-first privacy gate: NEVER send real company data to a cloud LLM without explicit consent
+    if eff_mode == "cloud" and not company.is_demo:
+        has_consent = bool(company.cloud_ai_consent) or (payload.cloud_consent is True)
+        if not has_consent:
+            record_audit_event(
+                db,
+                user,
+                action="llm.cloud_blocked_no_consent",
+                target_type="company",
+                target_id=company.id,
+                details={"provider": eff_provider, "model": eff_model},
+                status="failed",
+            )
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "CLOUD_CONSENT_REQUIRED",
+                    "message": f"Sending {company.name}'s data to cloud AI provider '{eff_provider}' requires explicit approval. Keep data local with Demo or Ollama, or approve cloud AI use.",
+                    "provider": eff_provider,
+                    "model": eff_model,
+                    "company_id": company.id,
+                    "company_name": company.name,
+                },
+            )
 
     provider = LLMProvider(
         provider="demo" if eff_mode == "demo" else eff_provider,
@@ -236,8 +311,8 @@ async def stream_llm_response(
     citations: List[Dict[str, Any]] = []
 
     if payload.include_enterprise_context:
-        summary_block = _build_enterprise_context_summary()
-        citations = _retrieve_citations_for_prompt(payload.prompt, db, top_k=5)
+        summary_block = _build_enterprise_context_summary(db=db, company=company)
+        citations = _retrieve_citations_for_prompt(payload.prompt, db, top_k=5, company_id=company.id)
         context_data.setdefault("enterprise_summary", summary_block)
         context_data["citations"] = citations
 
@@ -254,13 +329,14 @@ async def stream_llm_response(
             )
             prompt_to_send = f"{summary_block}\n\nEvidence Sources:\n{ev_lines}{citation_instruction}\n\nUser Question: {payload.prompt}"
 
-    # Create persisted synthesis_run record up-front so run_id is available in meta/done/abort
+    # Create persisted synthesis_run record up-front scoped to company_id
     run_id = str(uuid.uuid4())
     context_data["run_id"] = run_id
     try:
         db.add(
             SynthesisRun(
                 id=run_id,
+                company_id=company.id,
                 title=payload.prompt.strip()[:120] or "Synthesis Run",
                 prompt=payload.prompt,
                 output_text="",
@@ -367,10 +443,10 @@ def list_synthesis_runs(
     q: Optional[str] = Query(default=None),
     limit: int = Query(default=30, ge=1, le=100),
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    company: Company = Depends(get_active_company),
 ) -> List[Dict[str, Any]]:
-    """List saved synthesis runs newest first with optional prompt/title filter."""
-    query = db.query(SynthesisRun)
+    """List saved synthesis runs newest first strictly scoped to the active company workspace."""
+    query = db.query(SynthesisRun).filter(SynthesisRun.company_id == company.id)
     if q and q.strip():
         needle = f"%{q.strip().lower()}%"
         from sqlalchemy import func, or_
@@ -390,9 +466,10 @@ def get_synthesis_run(
     run_id: str,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    company: Company = Depends(get_active_company),
 ) -> Dict[str, Any]:
-    """Fetch full saved synthesis run with output_text, citations, metrics, and current user's feedback."""
-    r = db.query(SynthesisRun).filter(SynthesisRun.id == run_id).first()
+    """Fetch full saved synthesis run scoped to the active company workspace."""
+    r = db.query(SynthesisRun).filter(SynthesisRun.id == run_id, SynthesisRun.company_id == company.id).first()
     if not r:
         raise HTTPException(status_code=404, detail=f"Synthesis run '{run_id}' not found.")
     fb = (
@@ -428,9 +505,10 @@ def delete_synthesis_run(
     run_id: str,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    company: Company = Depends(get_active_company),
 ) -> Dict[str, Any]:
-    """Delete a saved synthesis run (ADMIN or run owner only)."""
-    r = db.query(SynthesisRun).filter(SynthesisRun.id == run_id).first()
+    """Delete a saved synthesis run (ADMIN or run owner only, scoped to workspace)."""
+    r = db.query(SynthesisRun).filter(SynthesisRun.id == run_id, SynthesisRun.company_id == company.id).first()
     if not r:
         raise HTTPException(status_code=404, detail=f"Synthesis run '{run_id}' not found.")
     if user.role != UserRole.ADMIN.value and r.created_by != user.email:

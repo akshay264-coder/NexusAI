@@ -41,6 +41,7 @@ const DEFAULT_PARAMS: ScenarioParameters = {
 
 interface ScenarioLabPageProps {
   onSendToReports?: (ctx: { snapshotAId?: string; snapshotBId?: string; title?: string }) => void;
+  onScenarioCompleted?: () => void;
 }
 
 function fmtSnapMetric(val: number | null, unit: string): string {
@@ -52,7 +53,10 @@ function fmtSnapMetric(val: number | null, unit: string): string {
   return val.toFixed(2);
 }
 
-export const ScenarioLabPage: React.FC<ScenarioLabPageProps> = ({ onSendToReports }) => {
+export const ScenarioLabPage: React.FC<ScenarioLabPageProps> = ({
+  onSendToReports,
+  onScenarioCompleted,
+}) => {
   const { chartTheme } = useTheme();
   const { pushToast } = useToast();
   const [params, setParams] = useState<ScenarioParameters>(DEFAULT_PARAMS);
@@ -151,6 +155,7 @@ export const ScenarioLabPage: React.FC<ScenarioLabPageProps> = ({ onSendToReport
     try {
       const res = await api.compareScenarioSnapshots(snapAId, snapBId);
       setSnapComparison(res);
+      onScenarioCompleted?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Snapshot comparison failed.');
     } finally {
@@ -169,6 +174,7 @@ export const ScenarioLabPage: React.FC<ScenarioLabPageProps> = ({ onSendToReport
       ]);
       setResult(simRes);
       setPropagation(propRes);
+      onScenarioCompleted?.();
       pushToast(`Scenario "${simRes.scenario_name}" simulated.`, 'success');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Scenario simulation failed.');
@@ -189,6 +195,7 @@ export const ScenarioLabPage: React.FC<ScenarioLabPageProps> = ({ onSendToReport
     try {
       const comp = await api.compareScenarios(queue);
       setComparison(comp);
+      onScenarioCompleted?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Scenario comparison failed.');
     } finally {

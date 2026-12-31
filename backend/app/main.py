@@ -18,6 +18,8 @@ from backend.app.api.v1.llm import router as llm_router
 from backend.app.api.v1.data_sources import router as data_sources_router
 from backend.app.api.v1.reports import router as reports_router
 from backend.app.api.v1.admin import router as admin_router
+from backend.app.api.v1.companies import router as companies_router
+from backend.app.core.workspace import ensure_demo_company
 from backend.app.security.middleware import SecurityAndObservabilityMiddleware
 
 if settings.ENVIRONMENT.lower() == "production" and settings.SECRET_KEY.startswith(
@@ -43,8 +45,10 @@ try:
 except Exception:
     pass
 
-# Idempotently seed flagship demo investigation & scenario snapshots on fresh Demo Mode DB
+# Idempotently seed flagship demo workspace, investigation & scenario snapshots on fresh Demo Mode DB
 try:
+    with SessionLocal() as _demo_db:
+        ensure_demo_company(_demo_db)
     from backend.app.core.seed_demo import seed_demo_data_if_empty
     seed_demo_data_if_empty()
 except Exception:
@@ -70,7 +74,7 @@ app.add_middleware(
     allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Company-Id"],
 )
 
 # Include Routers
@@ -88,6 +92,7 @@ app.include_router(llm_router, prefix=settings.API_V1_STR, tags=["LLM Runtime & 
 app.include_router(data_sources_router, prefix=settings.API_V1_STR, tags=["Data Source Ingestion"])
 app.include_router(reports_router, prefix=settings.API_V1_STR, tags=["Report Exports"])
 app.include_router(admin_router, prefix=settings.API_V1_STR, tags=["Admin Governance & Audit"])
+app.include_router(companies_router, prefix=settings.API_V1_STR, tags=["Company Workspaces"])
 
 
 @app.get("/")

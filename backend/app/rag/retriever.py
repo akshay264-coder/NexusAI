@@ -76,6 +76,18 @@ class HybridRetriever:
         scored_candidates = []
 
         for chunk in self.chunks:
+            # 0. Strict company workspace isolation
+            if query.company_id is not None:
+                chunk_company = chunk.company_id or (chunk.metadata or {}).get("company_id")
+                if query.company_id == "demo-apex":
+                    # Demo workspace may read demo-apex chunks or legacy untagged seed corpus
+                    if chunk_company is not None and chunk_company != "demo-apex":
+                        continue
+                else:
+                    # Real company workspace: ONLY chunks tagged with this exact company_id
+                    if chunk_company != query.company_id:
+                        continue
+
             # 1. Metadata Filtering
             if query.filter_entity and chunk.entity_associated:
                 if query.filter_entity.lower() not in chunk.entity_associated.lower():

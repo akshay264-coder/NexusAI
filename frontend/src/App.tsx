@@ -8,10 +8,11 @@ import { Button, OverviewSkeleton, PageSkeleton, ToastProvider } from './compone
 import { AuthModal, AuthUser } from './components/auth/AuthModal';
 import { LandingView } from './components/landing/LandingView';
 import { ThemeProvider } from './context/ThemeContext';
-import { api, ApiError, getStoredAccessToken } from './services/api';
-import { HealthStatus, LLMConfigSnapshot, LLMConfigUpdatePayload, LLMMode, NavTab } from './types';
+import { api, ApiError, getActiveCompanyId, getStoredAccessToken, setActiveCompanyId } from './services/api';
+import { CompanyWorkspace, HealthStatus, LLMConfigSnapshot, LLMConfigUpdatePayload, LLMMode, NavTab } from './types';
 
 // Route-level code splitting to keep initial entry bundle lean
+const SummaryPage = lazy(() => import('./pages/SummaryPage').then((m) => ({ default: m.SummaryPage })));
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const InvestigationsPage = lazy(() => import('./pages/InvestigationsPage').then((m) => ({ default: m.InvestigationsPage })));
 const FinancialPage = lazy(() => import('./pages/FinancialPage').then((m) => ({ default: m.FinancialPage })));
@@ -55,12 +56,48 @@ function loadDemoGuide(): DemoGuideState {
   return { dismissed: false, steps: { investigate: false, graph: false, scenario: false } };
 }
 
+const TAB_PATHS: Record<NavTab, string> = {
+  summary: '/summary',
+  overview: '/overview',
+  investigations: '/investigations',
+  financial: '/financial',
+  suppliers: '/suppliers',
+  operations: '/operations',
+  graph: '/graph',
+  scenarios: '/scenarios',
+  reports: '/reports',
+  'data-sources': '/data-sources',
+  evaluation: '/evaluation',
+  settings: '/settings',
+};
+
+const PATH_TO_TAB: Record<string, NavTab> = Object.entries(TAB_PATHS).reduce(
+  (acc, [tab, path]) => {
+    acc[path] = tab as NavTab;
+    return acc;
+  },
+  { '/': 'summary' } as Record<string, NavTab>
+);
+
+function parseLocationRoute(): { tab: NavTab; entityId: string | null } {
+  if (typeof window === 'undefined') {
+    return { tab: 'summary', entityId: null };
+  }
+  const normalized = window.location.pathname.replace(/\/+$/, '') || '/';
+  const tab = PATH_TO_TAB[normalized] || 'summary';
+  const params = new URLSearchParams(window.location.search);
+  const entityId = params.get('entity');
+  return { tab, entityId };
+}
+
 export interface AppProps {
   initialView?: 'auto' | 'workspace' | 'landing';
 }
 
 export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
-  const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const initialRoute = parseLocationRoute();
+  const [activeTab, setActiveTabState] = useState<NavTab>(initialRoute.tab);
+  const [graphFocusEntityId, setGraphFocusEntityId] = useState<string | null>(initialRoute.entityId);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -79,6 +116,10 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
   const [sessionVersion, setSessionVersion] = useState(0);
   const [graphRefreshVersion, setGraphRefreshVersion] = useState(0);
   const [pendingRunId, setPendingRunId] = useState<string | null>(null);
+  const [companies, setCompanies] = useState<CompanyWorkspace[]>([]);
+  const [activeCompany, setActiveCompany] = useState<CompanyWorkspace | null>(null);
+  const [cloudConsentModalOpen, setCloudConsentModalOpen] = useState(false);
+  const [pendingCloudMode, setPendingCloudMode] = useState(false);
   const [pendingInvestigationEntity, setPendingInvestigationEntity] = useState<{
     id: string;
     name: string;
@@ -90,6 +131,46 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
     snapshotBId?: string;
     title?: string;
   } | null>(null);
+
+  const setActiveTab = (
+    tab: NavTab,
+    options?: { replace?: boolean; entityId?: string | null }
+  ) => {
+    setActiveTabState(tab);
+    const nextEntity =
+      options && 'entityId' in options ? options.entityId ?? null : tab === 'graph' ? graphFocusEntityId : null;
+    if (tab === 'graph') {
+      setGraphFocusEntityId(nextEntity);
+    } else if (options && 'entityId' in options) {
+      setGraphFocusEntityId(null);
+    }
+
+    if (typeof window !== 'undefined') {
+      const basePath = TAB_PATHS[tab];
+      const nextUrl =
+        tab === 'graph' && nextEntity
+          ? `${basePath}?entity=${encodeURIComponent(nextEntity)}`
+          : basePath;
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (currentUrl !== nextUrl) {
+        if (options?.replace) {
+          window.history.replaceState({ tab, entityId: nextEntity }, '', nextUrl);
+        } else {
+          window.history.pushState({ tab, entityId: nextEntity }, '', nextUrl);
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parseLocationRoute();
+      setActiveTabState(parsed.tab);
+      setGraphFocusEntityId(parsed.entityId);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const probeBackendRef = React.useRef<(() => void) | null>(null);
 
@@ -274,7 +355,72 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
     }
   };
 
+  const loadCompanies = async () => {
+    if (typeof api.fetchCompanies !== 'function') return;
+    try {
+      const list = await api.fetchCompanies();
+      setCompanies(list);
+      const savedId = getActiveCompanyId();
+      const chosen = list.find((c) => c.id === savedId) || list[0] || null;
+      setActiveCompany(chosen);
+      if (chosen) setActiveCompanyId(chosen.id);
+    } catch {
+      // keep existing state when unauthenticated
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      loadCompanies();
+    } else {
+      setCompanies([]);
+      setActiveCompany(null);
+      setActiveCompanyId(null);
+    }
+  }, [user]);
+
+  const handleSelectCompany = (companyId: string) => {
+    const found = companies.find((c) => c.id === companyId) || null;
+    setActiveCompany(found);
+    setActiveCompanyId(companyId);
+    setPendingInvestigationEntity(null);
+    setReportContext(null);
+    setSessionVersion((v) => v + 1);
+    setGraphRefreshVersion((v) => v + 1);
+  };
+
+  const handleCreateCompany = async (name: string, currency: string) => {
+    const created = await api.createCompany({ name, default_currency: currency });
+    setCompanies((prev) => [...prev, created]);
+    setActiveCompany(created);
+    setActiveCompanyId(created.id);
+    setSessionVersion((v) => v + 1);
+    setGraphRefreshVersion((v) => v + 1);
+    setActiveTab('data-sources');
+  };
+
+  const handleApproveCloudConsent = async () => {
+    if (!activeCompany || typeof api.setCompanyCloudConsent !== 'function') return;
+    try {
+      const updated = await api.setCompanyCloudConsent(activeCompany.id, true);
+      setActiveCompany(updated);
+      setCompanies((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setCloudConsentModalOpen(false);
+      if (pendingCloudMode) {
+        setPendingCloudMode(false);
+        await handleUpdateLLMConfig({ mode: 'cloud' });
+      }
+    } catch {
+      setCloudConsentModalOpen(false);
+    }
+  };
+
   const handleUpdateLLMConfig = async (payload: LLMConfigUpdatePayload) => {
+    if (payload.mode === 'cloud' && activeCompany && !activeCompany.is_demo && !activeCompany.cloud_ai_consent) {
+      setPendingCloudMode(true);
+      setCloudConsentModalOpen(true);
+      return;
+    }
     if (typeof api.updateLLMConfig !== 'function') return;
     setLlmSaving(true);
     try {
@@ -314,14 +460,7 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
     });
   };
 
-  useEffect(() => {
-    if (activeTab === 'investigations') markGuideStep('investigate');
-    else if (activeTab === 'graph') markGuideStep('graph');
-    else if (activeTab === 'scenarios' || activeTab === 'reports') markGuideStep('scenario');
-  }, [activeTab]);
-
   const handleQuickExport = async (format: 'pdf' | 'md' | 'csv') => {
-    markGuideStep('scenario');
     try {
       const { blob, filename } = await api.exportReport({
         format,
@@ -335,6 +474,7 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
       a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
+      markGuideStep('scenario');
     } catch {
       setActiveTab('reports');
     }
@@ -409,6 +549,10 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
                 handleUpdateLLMConfig({ mode }).catch(() => {});
               }}
               onOpenSettings={() => setActiveTab('settings')}
+              companies={companies}
+              activeCompany={activeCompany}
+              onSelectCompany={handleSelectCompany}
+              onCreateCompany={handleCreateCompany}
             />
 
             <main className="flex-1 overflow-y-auto">
@@ -528,7 +672,14 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
                     )
                   }
                 >
-                  {activeTab === 'overview' && <OverviewPage onNavigate={setActiveTab} />}
+                  {activeTab === 'summary' && (
+                    <SummaryPage onNavigate={(tab) => setActiveTab(tab)} />
+                  )}
+                  {activeTab === 'overview' && (
+                    <OverviewPage
+                      onNavigate={(tab, options) => setActiveTab(tab, options)}
+                    />
+                  )}
                   {activeTab === 'investigations' && (
                     <InvestigationsPage
                       llmConfig={llmConfig}
@@ -545,6 +696,8 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
                   {activeTab === 'graph' && (
                     <KnowledgeGraphPage
                       refreshVersion={graphRefreshVersion}
+                      focusEntityId={graphFocusEntityId}
+                      onFocusEntityConsumed={() => {}}
                       onInspectGraph={() => markGuideStep('graph')}
                       onInvestigateEntity={(entity) => {
                         setPendingInvestigationEntity(entity);
@@ -555,6 +708,7 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
                   )}
                   {activeTab === 'scenarios' && (
                     <ScenarioLabPage
+                      onScenarioCompleted={() => markGuideStep('scenario')}
                       onSendToReports={(ctx) => {
                         setReportContext(ctx);
                         setActiveTab('reports');
@@ -565,6 +719,7 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
                     <ReportsPage
                       reportContext={reportContext}
                       llmConfig={llmConfig}
+                      onExportCompleted={() => markGuideStep('scenario')}
                     />
                   )}
                   {activeTab === 'data-sources' && (
@@ -611,6 +766,49 @@ export const App: React.FC<AppProps> = ({ initialView = 'auto' }) => {
             onClose={() => setAuthModalOpen(false)}
             onAuthenticated={handleAuthenticated}
           />
+
+          {cloudConsentModalOpen && activeCompany && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Approve cloud AI data sharing"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+              onClick={() => {
+                setCloudConsentModalOpen(false);
+                setPendingCloudMode(false);
+              }}
+            >
+              <div
+                className="w-full max-w-md rounded-xl bg-nexus-surface border border-nexus-border p-5 space-y-4"
+                style={{ boxShadow: 'var(--shadow-popover)' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="space-y-1.5">
+                  <h2 className="text-sm font-semibold text-nexus-text">
+                    Send {activeCompany.name} data to cloud AI?
+                  </h2>
+                  <p className="text-xs text-nexus-muted leading-relaxed">
+                    NexusAI keeps company files local by default (Demo deterministic engine or local Ollama). Switching to a cloud AI provider sends retrieved excerpts and calculated metrics outside this machine.
+                  </p>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-nexus-border">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setCloudConsentModalOpen(false);
+                      setPendingCloudMode(false);
+                    }}
+                  >
+                    Keep data local
+                  </Button>
+                  <Button size="sm" onClick={handleApproveCloudConsent}>
+                    Approve cloud AI
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
         )}
       </ToastProvider>

@@ -27,30 +27,53 @@ class FinancialAgent(BaseAgent):
         )
 
         try:
-            # 1. Resolve financial statement input from state or default synthetic dataset
-            custom_fin = state.get("input_datasets", {}).get("financials")
+            # 1. Resolve financial statement input strictly (NO demo fallback for real companies)
+            datasets = state.get("input_datasets") or {}
+            is_demo = datasets.get("is_demo", True)
+            flags = state.get("eval_flags") or {}
+            company_id = flags.get("company_id") or datasets.get("company_id")
+            custom_fin = datasets.get("financials")
             if custom_fin:
                 statement = FinancialStatementInput(**custom_fin)
-            else:
+            elif is_demo:
                 statement = _load_default_financials()
                 statement.entity_name = state["target_company"]
+            else:
+                statement = FinancialStatementInput(entity_name=state["target_company"], period="Not uploaded")
 
             # 2. Call deterministic Financial Intelligence Engine (Phase 2 reuse!)
-            report = FinancialIntelligenceEngine.analyze(statement)
+            report = FinancialIntelligenceEngine.analyze(
+                statement,
+                strict_missing=not is_demo,
+                source_meta=datasets.get("financial_sources") or [],
+                currency=datasets.get("currency") or "USD",
+            )
             report_dict = report.model_dump()
             state["financial_findings"] = report_dict
 
             # 3. Register evidence references
-            ev1: EvidenceItemRef = {
-                "id": f"EVID-FIN-{task_id[:8]}",
-                "source_type": "FINANCIAL_STATEMENT",
-                "source_name": f"{statement.period} 10-Q Statement",
-                "page_or_row": "Balance Sheet Line 12",
-                "extracted_text": f"Current Assets: ${statement.current_assets:,.0f}, Current Liabilities: ${statement.current_liabilities:,.0f}.",
-                "claim_supported": f"Current Ratio is {report.liquidity.current_ratio.value} with Working Capital of ${report.liquidity.working_capital.value:,.0f}.",
-                "verification_status": "VERIFIED",
-                "confidence_score": 0.98,
-            }
+            if report.liquidity.current_ratio.is_available and report.liquidity.working_capital.is_available:
+                ev1: EvidenceItemRef = {
+                    "id": f"EVID-FIN-{task_id[:8]}",
+                    "source_type": "FINANCIAL_STATEMENT",
+                    "source_name": f"{statement.period} Statement",
+                    "page_or_row": (datasets.get("financial_sources") or [{}])[0].get("page_or_row", "Balance Sheet"),
+                    "extracted_text": f"Current Assets: {statement.current_assets}, Current Liabilities: {statement.current_liabilities}.",
+                    "claim_supported": f"Current Ratio is {report.liquidity.current_ratio.value} with Working Capital of {report.liquidity.working_capital.value}.",
+                    "verification_status": "VERIFIED",
+                    "confidence_score": 0.98,
+                }
+            else:
+                ev1 = {
+                    "id": f"EVID-FIN-{task_id[:8]}",
+                    "source_type": "FINANCIAL_STATEMENT",
+                    "source_name": "Uploaded Financials Check",
+                    "page_or_row": "Missing Fields",
+                    "extracted_text": f"Cannot calculate liquidity ratios: missing {', '.join(report.liquidity.current_ratio.missing_fields or report.missing_inputs)}.",
+                    "claim_supported": "Missing required financial inputs disclosed; zero values were NOT fabricated.",
+                    "verification_status": "VERIFIED",
+                    "confidence_score": 1.0,
+                }
             ev2: EvidenceItemRef = {
                 "id": f"EVID-ALT-{task_id[:8]}",
                 "source_type": "FINANCIAL_STATEMENT",
@@ -63,13 +86,16 @@ class FinancialAgent(BaseAgent):
             }
             state["evidence_references"].extend([ev1, ev2])
 
-            # RAG Retrieval: Query knowledge base for relevant document evidence when enabled
-            flags = state.get("eval_flags") or {}
+            # RAG Retrieval: Query knowledge base scoped strictly to company_id
             if flags.get("use_rag", True):
                 retriever = flags.get("retriever") or default_retriever
                 top_k = int(flags.get("top_k", 2))
                 retrieved_docs = retriever.search(
-                    RetrievalQuery(query=f"revenue cogs cash inventory balance sheet {statement.entity_name} {state['user_query']}", top_k=top_k)
+                    RetrievalQuery(
+                        query=f"revenue cogs cash inventory balance sheet {statement.entity_name} {state['user_query']}",
+                        top_k=top_k,
+                        company_id=company_id,
+                    )
                 )
                 for r in retrieved_docs:
                     state["evidence_references"].append({
@@ -89,9 +115,10 @@ class FinancialAgent(BaseAgent):
 
             # Graph Context: trace upstream exposure paths when enabled
             if flags.get("use_graph", True):
-                kg = get_graph_engine()
+                kg = flags.get("graph_engine") or get_graph_engine()
+                cov_target = "FIN-DEBT-COVENANT" if is_demo else "FIN-CASH-FLOW"
                 cov_trace = kg.traverse(
-                    TraversalRequest(start_entity_id="FIN-DEBT-COVENANT", direction="upstream", max_depth=4, limit_paths=10)
+                    TraversalRequest(start_entity_id=cov_target, direction="upstream", max_depth=4, limit_paths=10)
                 )
                 graph_ctx = state.get("graph_context") or {}
                 graph_ctx["financial_exposure_paths"] = [

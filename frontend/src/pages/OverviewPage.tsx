@@ -8,16 +8,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import {
-  ArrowRight,
-  Cpu,
-  DollarSign,
-  Factory,
-  Search,
-  ShieldAlert,
-  Share2,
-  Sliders,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { api } from '../services/api';
 import {
   CrossDomainPropagationResult,
@@ -36,7 +27,6 @@ import {
   OverviewSkeleton,
   ProvenanceBadge,
   ResponsiveTable,
-  StatCard,
   StatusBadge,
   formatCurrency,
   formatNumber,
@@ -44,7 +34,7 @@ import {
 import { useTheme } from '../context/ThemeContext';
 
 interface OverviewPageProps {
-  onNavigate: (tab: NavTab) => void;
+  onNavigate: (tab: NavTab, options?: { entityId?: string | null }) => void;
 }
 
 export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
@@ -61,18 +51,34 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
     setLoading(true);
     setError(null);
     try {
-      const [fin, sup, ops, prop, invs] = await Promise.all([
+      const [fin, sup, ops, invs] = await Promise.all([
         api.fetchFinancialAnalysis(),
         api.fetchSupplierRisk(),
         api.fetchOperationalReport(),
-        api.fetchPropagation('SUP-001', 45),
         api.fetchInvestigations(),
       ]);
       setFinancial(fin);
       setSuppliers(sup);
       setOperational(ops);
-      setPropagation(prop);
       setInvestigations(invs);
+
+      // Derive riskiest supplier dynamically from API rankings (never hardcode SUP-001)
+      const ranked = [...(sup?.supplier_rankings || [])].sort(
+        (a, b) =>
+          (b.criticality_score ?? 0) - (a.criticality_score ?? 0) ||
+          (b.spend_share_pct ?? 0) - (a.spend_share_pct ?? 0)
+      );
+      const topSupplier = ranked[0];
+      if (topSupplier) {
+        try {
+          const prop = await api.fetchPropagation(topSupplier.supplier_id, 45);
+          setPropagation(prop);
+        } catch {
+          setPropagation(null);
+        }
+      } else {
+        setPropagation(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load executive overview data.');
     } finally {
@@ -90,6 +96,24 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
   const highRiskSuppliers =
     suppliers?.supplier_rankings.filter((s) => s.criticality_tier === 'CRITICAL' || s.criticality_tier === 'HIGH')
       .length ?? 0;
+
+  const riskiestSupplier = [...(suppliers?.supplier_rankings || [])].sort(
+    (a, b) =>
+      (b.criticality_score ?? 0) - (a.criticality_score ?? 0) ||
+      (b.spend_share_pct ?? 0) - (a.spend_share_pct ?? 0)
+  )[0] || null;
+
+  const supplierParts = riskiestSupplier
+    ? (operational?.parts_at_stockout_risk || [])
+        .filter((p) => p.supplier_id === riskiestSupplier.supplier_id)
+        .sort((a, b) => a.days_of_supply - b.days_of_supply)
+    : [];
+  const soonestPart = supplierParts[0] || null;
+  const daysUntilStockout = soonestPart ? soonestPart.days_of_supply : null;
+  const moneyAtRisk =
+    propagation && typeof propagation.total_financial_exposure_usd === 'number'
+      ? propagation.total_financial_exposure_usd
+      : null;
 
   const supplierChartData =
     suppliers?.supplier_rankings.map((s) => ({
@@ -113,82 +137,153 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
         <strong>{financial?.entity_name || 'Apex Global Technologies'}</strong> ({financial?.period || '2024-Q4'}).
       </AlertBanner>
 
-      {/* Executive Header Strip */}
-      <div
-        className="rounded-xl bg-nexus-surface border border-nexus-border px-5 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+      {/* Primary Focus Card: Single Biggest Supplier Risk */}
+      <section
+        aria-label="Highest supplier risk summary"
+        className="rounded-xl bg-nexus-surface border border-nexus-border border-l-4 border-l-[var(--status-critical)] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6"
       >
-        <div className="space-y-1 min-w-0">
-          <div className="text-[11px] font-mono text-nexus-muted uppercase tracking-wider">
-            {financial?.entity_name || 'Enterprise Workspace'} &middot; {financial?.period || 'Current Period'}
+        {riskiestSupplier ? (
+          <>
+            <div className="space-y-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-nexus-muted">
+                  Biggest supplier risk
+                </span>
+                <StatusBadge status={riskiestSupplier.criticality_tier} hideIcon />
+              </div>
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <h2 className="text-xl sm:text-2xl font-semibold text-nexus-text tracking-tight">
+                  {riskiestSupplier.name}
+                </h2>
+                <span className="font-mono text-xs text-nexus-muted tabular-nums">
+                  {riskiestSupplier.supplier_id}
+                </span>
+              </div>
+              <p className="text-xs text-nexus-muted leading-relaxed max-w-xl">
+                {riskiestSupplier.country}
+                {riskiestSupplier.single_source ? ', single-source supplier' : ''}
+                {riskiestSupplier.lead_time_days ? `, ${riskiestSupplier.lead_time_days}d lead time` : ''}.{' '}
+                {soonestPart
+                  ? `Soonest exposed part: ${soonestPart.part_name} (${soonestPart.part_id}).`
+                  : 'No matching inventory record returned for this supplier.'}
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-5 shrink-0">
+              <div className="grid grid-cols-2 gap-6 sm:gap-8 border-t sm:border-t-0 sm:border-l border-nexus-border pt-4 sm:pt-0 sm:pl-6">
+                <div>
+                  <div className="text-[10px] font-medium uppercase tracking-wider text-nexus-muted">
+                    Money at risk
+                  </div>
+                  <div className="text-2xl font-semibold text-nexus-text tabular-nums mt-1">
+                    {moneyAtRisk !== null ? formatCurrency(moneyAtRisk, true) : 'Unavailable'}
+                  </div>
+                  <div className="text-[11px] text-nexus-muted mt-0.5">
+                    {moneyAtRisk !== null ? '45d disruption estimate' : 'API returned no value'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-medium uppercase tracking-wider text-nexus-muted">
+                    Days to stockout
+                  </div>
+                  <div className="text-2xl font-semibold text-[var(--status-critical)] tabular-nums mt-1">
+                    {daysUntilStockout !== null ? `${formatNumber(daysUntilStockout, 1)}d` : 'Unavailable'}
+                  </div>
+                  <div className="text-[11px] text-nexus-muted mt-0.5">
+                    {daysUntilStockout !== null ? 'Current buffer cover' : 'API returned no value'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 shrink-0">
+                <Button
+                  size="md"
+                  onClick={() => onNavigate('graph', { entityId: riskiestSupplier.supplier_id })}
+                >
+                  See why
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+                </Button>
+                <div className="flex items-center justify-center gap-3 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('investigations')}
+                    className="text-nexus-accent hover:underline font-medium"
+                  >
+                    Investigate
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('scenarios')}
+                    className="text-nexus-muted hover:text-nexus-text"
+                  >
+                    Scenarios
+                  </button>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="text-xs text-nexus-muted">
+            Supplier ranking data is unavailable from the API. Upload or verify supplier records to identify top exposure.
           </div>
-          <h2 className="text-lg font-semibold text-nexus-text tracking-tight">
-            Cross-Domain Financial &amp; Supply Chain Command
-          </h2>
-          <p className="text-xs text-nexus-muted max-w-2xl leading-relaxed">
-            Real-time synthesis of deterministic liquidity ratios, supplier concentration (HHI), operational buffer
-            runways, and multi-hop knowledge graph exposure.
-          </p>
-        </div>
+        )}
+      </section>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button size="sm" onClick={() => onNavigate('investigations')}>
-            <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
-            New Investigation
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => onNavigate('graph')}>
-            <Share2 className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} />
-            Explore Graph
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => onNavigate('scenarios')}>
-            <Sliders className="h-3.5 w-3.5 text-nexus-muted" strokeWidth={1.75} />
-            Scenario Lab
-          </Button>
+      {/* Secondary Supporting Metrics (visually subdued) */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[11px] font-medium uppercase tracking-wider text-nexus-muted">
+            Supporting metrics
+          </h3>
+          <span className="font-mono text-[11px] text-nexus-muted">
+            {financial?.entity_name || 'Enterprise'} ({financial?.period || 'Current'})
+          </span>
         </div>
-      </div>
-
-      {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-        <StatCard
-          label="Total Suppliers"
-          value={String(suppliers?.total_suppliers ?? 0)}
-          detail={`HHI: ${formatNumber(suppliers?.herfindahl_hirschman_index, 0)}`}
-          badge={suppliers?.hhi_market_concentration}
-          icon={<Factory className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
-        />
-        <StatCard
-          label="High-Risk Suppliers"
-          value={String(highRiskSuppliers)}
-          detail={`${suppliers?.single_source_count ?? 0} single-source vendors`}
-          badge={highRiskSuppliers > 0 ? 'HIGH' : 'LOW'}
-          icon={<ShieldAlert className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
-        />
-        <StatCard
-          label="Min Inventory Buffer"
-          value={`${formatNumber(operational?.minimum_days_of_supply, 1)}d`}
-          detail={operational?.critical_bottleneck_part || 'No bottleneck'}
-          badge={operational && operational.minimum_days_of_supply < 20 ? 'CRITICAL' : 'MODERATE'}
-          icon={<Cpu className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
-        />
-        <StatCard
-          label="Scenario Exposure"
-          value={formatCurrency(propagation?.total_financial_exposure_usd, true)}
-          detail={propagation?.origin_supplier_name || '45d Tier-1 halt'}
-          badge="ELEVATED"
-          icon={<DollarSign className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
-        />
-        <StatCard
-          label="Financial Risk Score"
-          value={`${formatNumber(financial?.composite_financial_risk_score, 1)}`}
-          detail={`Current Ratio: ${formatNumber(financial?.liquidity.current_ratio.value)}x`}
-          badge={financial?.risk_level}
-          icon={<DollarSign className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
-        />
-        <StatCard
-          label="Investigations"
-          value={String(investigations.length)}
-          detail={`${investigations.filter((i) => i.status === 'COMPLETED').length} completed`}
-          icon={<Search className="h-4 w-4 text-nexus-muted" strokeWidth={1.75} />}
-        />
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
+          {[
+            {
+              label: 'Total suppliers',
+              value: String(suppliers?.total_suppliers ?? 0),
+              sub: `HHI ${formatNumber(suppliers?.herfindahl_hirschman_index, 0)}`,
+            },
+            {
+              label: 'High-risk vendors',
+              value: String(highRiskSuppliers),
+              sub: `${suppliers?.single_source_count ?? 0} single-source`,
+            },
+            {
+              label: 'Min buffer (all parts)',
+              value: `${formatNumber(operational?.minimum_days_of_supply, 1)}d`,
+              sub: operational?.critical_bottleneck_part || 'No bottleneck',
+            },
+            {
+              label: 'Financial risk',
+              value: formatNumber(financial?.composite_financial_risk_score, 1),
+              sub: financial?.risk_level || 'Unavailable',
+            },
+            {
+              label: 'Current ratio',
+              value: `${formatNumber(financial?.liquidity.current_ratio.value)}x`,
+              sub: 'Liquidity cover',
+            },
+            {
+              label: 'Investigations',
+              value: String(investigations.length),
+              sub: `${investigations.filter((i) => i.status === 'COMPLETED').length} completed`,
+            },
+          ].map((m) => (
+            <div
+              key={m.label}
+              className="p-3.5 rounded-lg bg-nexus-elevated/60 border border-nexus-border/80 min-w-0"
+            >
+              <div className="text-[11px] text-nexus-muted truncate">{m.label}</div>
+              <div className="text-lg font-semibold text-nexus-text tabular-nums mt-1">
+                {m.value}
+              </div>
+              <div className="text-[11px] text-nexus-muted truncate mt-0.5">{m.sub}</div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Financial & Operational Analytical Charts */}

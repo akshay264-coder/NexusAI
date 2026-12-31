@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from backend.app.core.database import Base
 
@@ -13,10 +13,165 @@ def get_utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class Company(Base):
+    __tablename__ = "companies"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    name = Column(String(255), nullable=False)
+    slug = Column(String(120), unique=True, index=True, nullable=False)
+    is_demo = Column(Boolean, nullable=False, default=False)
+    default_currency = Column(String(8), nullable=False, default="USD")
+    cloud_ai_consent = Column(Boolean, nullable=False, default=False)
+    cloud_ai_consent_by = Column(String(255), nullable=True)
+    cloud_ai_consent_at = Column(DateTime(timezone=True), nullable=True)
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
+class CompanyMembership(Base):
+    __tablename__ = "company_memberships"
+    __table_args__ = (UniqueConstraint("company_id", "user_id", name="uq_company_membership"),)
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), ForeignKey("companies.id", ondelete="CASCADE"), index=True, nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    role = Column(String(32), nullable=False, default="VIEWER")  # ADMIN, ANALYST, VIEWER
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
+class CompanySupplier(Base):
+    __tablename__ = "company_suppliers"
+    __table_args__ = (UniqueConstraint("company_id", "supplier_id", name="uq_company_supplier_id"),)
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), ForeignKey("companies.id", ondelete="CASCADE"), index=True, nullable=False)
+    supplier_id = Column(String(100), index=True, nullable=False)
+    name = Column(String(255), nullable=False)
+    country = Column(String(120), nullable=True)
+    category = Column(String(120), nullable=True)
+    tier = Column(Integer, nullable=True)
+    lead_time_days = Column(Integer, nullable=True)
+    single_source = Column(Boolean, nullable=True)
+    financial_rating = Column(String(32), nullable=True)
+    reliability_score = Column(Float, nullable=True)
+    annual_spend = Column(Float, nullable=True)
+    currency = Column(String(16), nullable=True)
+    source_id = Column(String(36), ForeignKey("uploaded_data_sources.id", ondelete="SET NULL"), index=True, nullable=True)
+    source_filename = Column(String(255), nullable=True)
+    source_row = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
+class CompanyInventory(Base):
+    __tablename__ = "company_inventory"
+    __table_args__ = (UniqueConstraint("company_id", "part_id", name="uq_company_inventory_part_id"),)
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), ForeignKey("companies.id", ondelete="CASCADE"), index=True, nullable=False)
+    part_id = Column(String(100), index=True, nullable=False)
+    part_name = Column(String(255), nullable=False)
+    supplier_id = Column(String(100), nullable=True)
+    current_stock_units = Column(Float, nullable=True)
+    safety_stock_units = Column(Float, nullable=True)
+    daily_consumption_units = Column(Float, nullable=True)
+    reorder_lead_time_days = Column(Integer, nullable=True)
+    unit_cost = Column(Float, nullable=True)
+    finished_product = Column(String(255), nullable=True)
+    daily_revenue_impact = Column(Float, nullable=True)
+    currency = Column(String(16), nullable=True)
+    unit_of_measure = Column(String(32), nullable=True)
+    source_id = Column(String(36), ForeignKey("uploaded_data_sources.id", ondelete="SET NULL"), index=True, nullable=True)
+    source_filename = Column(String(255), nullable=True)
+    source_row = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
+class CompanyFinancial(Base):
+    __tablename__ = "company_financials"
+    __table_args__ = (UniqueConstraint("company_id", "period", name="uq_company_financial_period"),)
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), ForeignKey("companies.id", ondelete="CASCADE"), index=True, nullable=False)
+    entity_name = Column(String(255), nullable=True)
+    period = Column(String(64), index=True, nullable=False)
+    period_start = Column(String(32), nullable=True)
+    period_end = Column(String(32), nullable=True)
+    days_in_period = Column(Integer, nullable=True)
+    currency = Column(String(16), nullable=True)
+    revenue = Column(Float, nullable=True)
+    cogs = Column(Float, nullable=True)
+    gross_profit = Column(Float, nullable=True)
+    operating_expenses = Column(Float, nullable=True)
+    operating_income = Column(Float, nullable=True)
+    net_income = Column(Float, nullable=True)
+    cash_and_equivalents = Column(Float, nullable=True)
+    marketable_securities = Column(Float, nullable=True)
+    accounts_receivable = Column(Float, nullable=True)
+    inventory = Column(Float, nullable=True)
+    current_assets = Column(Float, nullable=True)
+    total_assets = Column(Float, nullable=True)
+    accounts_payable = Column(Float, nullable=True)
+    short_term_debt = Column(Float, nullable=True)
+    current_liabilities = Column(Float, nullable=True)
+    long_term_debt = Column(Float, nullable=True)
+    total_debt = Column(Float, nullable=True)
+    total_liabilities = Column(Float, nullable=True)
+    total_equity = Column(Float, nullable=True)
+    retained_earnings = Column(Float, nullable=True)
+    operating_cash_flow = Column(Float, nullable=True)
+    market_value_equity = Column(Float, nullable=True)
+    source_id = Column(String(36), ForeignKey("uploaded_data_sources.id", ondelete="SET NULL"), index=True, nullable=True)
+    source_filename = Column(String(255), nullable=True)
+    source_row = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
+class CompanySupplyLink(Base):
+    __tablename__ = "company_supply_links"
+    __table_args__ = (
+        UniqueConstraint("company_id", "supplier_id", "part_id", "product_name", name="uq_company_supply_link"),
+    )
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), ForeignKey("companies.id", ondelete="CASCADE"), index=True, nullable=False)
+    supplier_id = Column(String(100), index=True, nullable=False)
+    part_id = Column(String(100), index=True, nullable=False)
+    product_name = Column(String(255), nullable=False)
+    daily_revenue_impact = Column(Float, nullable=True)
+    allocation_pct = Column(Float, nullable=True)
+    lead_time_days = Column(Integer, nullable=True)
+    currency = Column(String(16), nullable=True)
+    source_id = Column(String(36), ForeignKey("uploaded_data_sources.id", ondelete="SET NULL"), index=True, nullable=True)
+    source_filename = Column(String(255), nullable=True)
+    source_row = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
+class PdfExtractedSuggestion(Base):
+    __tablename__ = "pdf_extracted_suggestions"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), ForeignKey("companies.id", ondelete="CASCADE"), index=True, nullable=False)
+    source_id = Column(String(36), ForeignKey("uploaded_data_sources.id", ondelete="CASCADE"), index=True, nullable=False)
+    filename = Column(String(255), nullable=False)
+    page_ref = Column(String(64), nullable=False)
+    target_dataset = Column(String(32), nullable=False)  # financials | suppliers | inventory
+    field_name = Column(String(64), nullable=False)
+    suggested_value = Column(Text, nullable=False)
+    excerpt = Column(Text, nullable=True)
+    currency = Column(String(16), nullable=True)
+    period = Column(String(64), nullable=True)
+    status = Column(String(20), nullable=False, default="pending")  # pending | confirmed | rejected
+    reviewed_by = Column(String(255), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now)
+
+
 class Investigation(Base):
     __tablename__ = "investigations"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), index=True, nullable=True)
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     target_entity = Column(String(255), nullable=False)
@@ -167,6 +322,7 @@ class DocumentRecord(Base):
     __tablename__ = "documents"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), index=True, nullable=True)
     original_filename = Column(String(255), nullable=False)
     safe_storage_name = Column(String(255), nullable=False)
     file_type = Column(String(20), nullable=False)
@@ -212,13 +368,16 @@ class UploadedDataSource(Base):
     __tablename__ = "uploaded_data_sources"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), index=True, nullable=True)
+    dataset_type = Column(String(32), nullable=True)  # suppliers | inventory | financials | links | pdf | generic
     filename = Column(String(255), nullable=False)
-    file_type = Column(String(16), nullable=False)  # csv | json | pdf
+    file_type = Column(String(16), nullable=False)  # csv | xlsx | json | pdf
     sha256_hash = Column(String(64), index=True, nullable=False)
     size_bytes = Column(Integer, nullable=False, default=0)
     row_or_page_count = Column(Integer, nullable=False, default=0)
     status = Column(String(32), nullable=False, default="ingested")  # preview | ingested | failed
     entity_mapping = Column(JSON, nullable=True)
+    validation_summary = Column(JSON, nullable=True)
     uploaded_by = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), default=get_utc_now)
 
@@ -253,6 +412,7 @@ class SynthesisRun(Base):
     __tablename__ = "synthesis_runs"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), index=True, nullable=True)
     title = Column(String(255), nullable=False)
     prompt = Column(Text, nullable=False)
     output_text = Column(Text, nullable=False, default="")
@@ -297,6 +457,7 @@ class ScenarioSnapshot(Base):
     __tablename__ = "scenario_snapshots"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), index=True, nullable=True)
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     parameters_json = Column(JSON, nullable=False)
@@ -310,6 +471,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    company_id = Column(String(36), index=True, nullable=True)
     timestamp = Column(DateTime(timezone=True), index=True, default=get_utc_now, nullable=False)
     actor_id = Column(String(36), index=True, nullable=True)
     actor_email = Column(String(255), index=True, nullable=True)

@@ -1,5 +1,6 @@
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type NavTab =
+  | 'summary'
   | 'overview'
   | 'investigations'
   | 'financial'
@@ -34,10 +35,179 @@ export interface HealthStatus {
 export interface MetricResult {
   value: number | null;
   is_available: boolean;
+  status?: 'calculated' | 'cannot_calculate' | string;
   unit: string;
   formula: string;
   explanation: string;
+  missing_fields?: string[];
+  inputs_used?: Record<string, unknown>;
+  sources?: Array<{ filename: string; page_or_row: string; field: string }>;
+  assumptions?: string[];
   risk_signal?: string | null;
+}
+
+export interface CompanyWorkspace {
+  id: string;
+  name: string;
+  slug: string;
+  is_demo: boolean;
+  default_currency: string;
+  cloud_ai_consent: boolean;
+  cloud_ai_consent_by?: string | null;
+  cloud_ai_consent_at?: string | null;
+  my_role?: string | null;
+  dataset_counts: {
+    suppliers: number;
+    inventory: number;
+    financials: number;
+    links: number;
+    pending_pdf_suggestions: number;
+  };
+  created_by?: string | null;
+  created_at: string;
+}
+
+export interface DatasetSchemaField {
+  key: string;
+  label: string;
+  type: string;
+  required: boolean;
+  example: string | number | boolean;
+}
+
+export interface ValidationIssue {
+  row: string;
+  column: string;
+  code: string;
+  message: string;
+}
+
+export interface ValidationSummary {
+  is_valid: boolean;
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+  error_count: number;
+  warning_count: number;
+  missing_field_summary: Record<string, number>;
+  detected_currency: string | null;
+  detected_units: string[];
+}
+
+export interface PdfSuggestion {
+  id: string;
+  company_id: string;
+  source_id: string;
+  filename: string;
+  page_ref: string;
+  target_dataset: string;
+  field_name: string;
+  suggested_value: string;
+  excerpt?: string | null;
+  currency?: string | null;
+  period?: string | null;
+  status: 'pending' | 'confirmed' | 'rejected' | string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  created_at: string;
+}
+
+export interface SummaryMetricEntry {
+  key: string;
+  label: string;
+  value: number | null;
+  previous_value: number | null;
+  abs_delta: number | null;
+  pct_delta: number | null;
+  status: 'calculated' | 'cannot_calculate' | string;
+  unit: string;
+  currency: string;
+  period: string | null;
+  previous_period: string | null;
+  formula: string;
+  source_file: string | null;
+  source_row: string | null;
+  assumptions: string[];
+  missing_fields: string[];
+  plain_explanation: string;
+}
+
+export interface SummaryEstimatedLoss {
+  is_estimate: boolean;
+  label: string;
+  status: 'calculated' | 'cannot_calculate' | string;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  disruption_days: number;
+  part_id: string | null;
+  part_name: string | null;
+  product_name: string | null;
+  buffer_days: number | null;
+  net_downtime_days: number | null;
+  estimated_revenue_at_risk: number | null;
+  currency: string;
+  period: string | null;
+  formula: string;
+  source_file: string | null;
+  source_row: string | null;
+  sources: Array<{ filename: string; page_or_row: string }>;
+  assumptions: string[];
+  missing_fields: string[];
+}
+
+export interface SummaryTrendPoint {
+  period: string;
+  revenue: number | null;
+  profit_or_loss: number | null;
+  cash: number | null;
+  debt: number | null;
+  currency: string;
+}
+
+export interface SummaryRiskPathHop {
+  step: number;
+  label: string;
+  entity: string;
+  detail: string;
+  tone: 'critical' | 'warning' | 'positive' | string;
+}
+
+export interface ExecutiveSummary {
+  company_id: string;
+  company_name: string;
+  is_demo: boolean;
+  currency: string;
+  selected_period: string | null;
+  previous_period: string | null;
+  available_periods: string[];
+  available_suppliers: Array<{
+    supplier_id: string;
+    name: string;
+    country: string;
+    criticality_score: number;
+    criticality_tier: string;
+    single_source: boolean;
+    lead_time_days: number;
+    spend_share_pct: number;
+  }>;
+  cause_verified: boolean;
+  causal_note: string;
+  answers: {
+    what_happened: string;
+    how_much_money: string;
+    why: string;
+    what_should_we_do: string[];
+  };
+  actual_results: {
+    revenue: SummaryMetricEntry;
+    profit_or_loss: SummaryMetricEntry;
+    cash: SummaryMetricEntry;
+    debt: SummaryMetricEntry;
+    current_ratio: SummaryMetricEntry;
+  };
+  estimated_loss: SummaryEstimatedLoss;
+  trend: SummaryTrendPoint[];
+  risk_path: SummaryRiskPathHop[];
+  missing_data: string[];
 }
 
 export interface AltmanZScoreOutput {
@@ -86,9 +256,16 @@ export interface FinancialAnalysisReport {
     solvency_summary: string;
   };
   altman_z_score: AltmanZScoreOutput;
-  composite_financial_risk_score: number;
-  risk_level: RiskLevel;
+  composite_financial_risk_score: number | null;
+  risk_level: RiskLevel | 'CANNOT_CALCULATE';
   key_vulnerabilities: string[];
+  company_id?: string | null;
+  is_demo?: boolean | null;
+  currency?: string | null;
+  data_status?: 'ok' | 'partial' | 'missing_data' | string;
+  missing_inputs?: string[];
+  sources?: Array<{ filename: string; page_or_row: string; field: string }>;
+  assumptions?: string[];
 }
 
 export interface SupplierRecord {

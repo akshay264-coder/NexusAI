@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from fpdf import FPDF
 from pydantic import BaseModel, Field
@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 from backend.app.api.v1.scenarios import _build_snapshot_comparison_rows
 from backend.app.core.audit import record_audit_event
 from backend.app.core.database import get_db
-from backend.app.models.investigation import ScenarioSnapshot, SynthesisRun, User
-from backend.app.security.auth import UserRole, require_roles
+from backend.app.core.workspace import get_active_company
+from backend.app.models.investigation import Company, ScenarioSnapshot, SynthesisRun, User
+from backend.app.security.auth import get_current_user
 
 router = APIRouter(prefix="/reports", tags=["Report Exports"])
 
@@ -273,13 +274,220 @@ def _render_pdf(
     return bytes(pdf.output())
 
 
+def _render_one_page_summary_pdf(summary: Dict[str, Any]) -> bytes:
+    """Render a strictly 1-page A4 executive summary PDF a manager can share."""
+    pdf = FPDF(format="A4")
+    pdf.set_auto_page_break(auto=False)
+    pdf.set_margins(13, 12, 13)
+    pdf.add_page()
+
+    currency = summary.get("currency") or "USD"
+    period = summary.get("selected_period") or "No period"
+    prev_period = summary.get("previous_period")
+    period_label = f"{period} vs. {prev_period}" if prev_period else period
+    gen_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+    # Header
+    pdf.set_font("Helvetica", style="B", size=14)
+    pdf.set_text_color(15, 23, 42)
+    title_str = f"{summary.get('company_name', 'Company')} - Executive Risk Summary"
+    if summary.get("is_demo"):
+        title_str += " [DEMO DATA]"
+    pdf.cell(0, 6.5, _latin1_safe(title_str[:90]), new_x="LMARGIN", new_y="NEXT")
+
+    pdf.set_font("Helvetica", size=8)
+    pdf.set_text_color(82, 96, 113)
+    pdf.cell(
+        0,
+        4.5,
+        _latin1_safe(f"Period: {period_label}   |   Currency: {currency}   |   Generated: {gen_at}"),
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
+    pdf.set_draw_color(226, 232, 240)
+    pdf.line(13, pdf.get_y() + 1, 197, pdf.get_y() + 1)
+    pdf.ln(4)
+
+    # 4 Plain-English Answers
+    answers = summary.get("answers") or {}
+    blocks = [
+        ("1. What happened?", str(answers.get("what_happened") or "")),
+        ("2. How much money is affected?", str(answers.get("how_much_money") or "")),
+        ("3. Why?", str(answers.get("why") or "")),
+    ]
+    for heading, body in blocks:
+        pdf.set_font("Helvetica", style="B", size=9)
+        pdf.set_text_color(15, 76, 129)
+        pdf.cell(0, 4.5, _latin1_safe(heading), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("Helvetica", size=8)
+        pdf.set_text_color(15, 23, 42)
+        pdf.multi_cell(0, 3.8, _latin1_safe(body[:380]), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(1.8)
+
+    actions = answers.get("what_should_we_do") or []
+    pdf.set_font("Helvetica", style="B", size=9)
+    pdf.set_text_color(15, 76, 129)
+    pdf.cell(0, 4.5, "4. What should we do?", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", size=8)
+    pdf.set_text_color(15, 23, 42)
+    for act in actions[:3]:
+        pdf.multi_cell(0, 3.8, _latin1_safe(f"- {str(act)[:180]}"), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+
+    # Actual Results Table
+    pdf.set_font("Helvetica", style="B", size=9.5)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 5.5, "Actual Results (from uploaded financial records)", new_x="LMARGIN", new_y="NEXT")
+
+    col_w = [36, 25, 25, 24, 34, 40]
+    headers = ["Metric", period[:12], (prev_period or "Prev")[:12], "Change", "Formula", "Source"]
+    pdf.set_fill_color(241, 244, 248)
+    pdf.set_draw_color(226, 232, 240)
+    pdf.set_font("Helvetica", style="B", size=7.2)
+    pdf.set_text_color(71, 85, 105)
+    for w, h in zip(col_w, headers):
+        pdf.cell(w, 5.2, _latin1_safe(h), border=1, fill=True, align="L")
+    pdf.ln()
+
+    actual = summary.get("actual_results") or {}
+    pdf.set_font("Helvetica", size=7)
+    pdf.set_text_color(15, 23, 42)
+    for key in ("revenue", "profit_or_loss", "cash", "debt", "current_ratio"):
+        m = actual.get(key) or {}
+        if m.get("status") != "calculated":
+            val_txt = "Cannot calc"
+            chg_txt = "-"
+        else:
+            unit = m.get("unit")
+            val_txt = f"{m['value']:.2f}x" if unit == "ratio" else f"{currency} {m['value']:,.0f}"
+            chg = m.get("pct_delta")
+            chg_txt = f"{chg:+.1f}%" if isinstance(chg, (int, float)) else "-"
+        prev_v = m.get("previous_value")
+        prev_txt = (
+            f"{prev_v:.2f}x" if (m.get("unit") == "ratio" and isinstance(prev_v, (int, float)))
+            else (f"{currency} {prev_v:,.0f}" if isinstance(prev_v, (int, float)) else "-")
+        )
+        src_txt = f"{m.get('source_file') or 'missing'} ({m.get('source_row') or '-'})"
+        vals = [
+            str(m.get("label", key))[:22],
+            val_txt[:15],
+            prev_txt[:15],
+            chg_txt[:12],
+            str(m.get("formula") or "")[:24],
+            src_txt[:26],
+        ]
+        for w, v in zip(col_w, vals):
+            pdf.cell(w, 5.0, _latin1_safe(v), border=1, align="L")
+        pdf.ln()
+    pdf.ln(3.5)
+
+    # Estimated Loss Section (Visually Separated!)
+    est = summary.get("estimated_loss") or {}
+    pdf.set_fill_color(255, 241, 242)
+    pdf.set_draw_color(244, 63, 94)
+    pdf.set_font("Helvetica", style="B", size=9)
+    pdf.set_text_color(185, 28, 28)
+    pdf.cell(0, 6, "ESTIMATED LOSS (HYPOTHETICAL - NOT AN ACTUAL RECORDED LOSS)", border=1, fill=True, new_x="LMARGIN", new_y="NEXT")
+
+    pdf.set_font("Helvetica", size=7.8)
+    pdf.set_text_color(15, 23, 42)
+    if est.get("status") == "calculated":
+        est_line = (
+            f"If {est.get('supplier_name')} ({est.get('supplier_id')}) stops for {est.get('disruption_days')} days: "
+            f"Estimated sales at risk = {currency} {est.get('estimated_revenue_at_risk', 0):,.0f}. "
+            f"Stock buffer: {est.get('buffer_days')} days | Gap: {est.get('net_downtime_days')} days."
+        )
+    else:
+        est_line = f"Cannot calculate estimated loss. Missing: {', '.join(est.get('missing_fields') or ['supplier/inventory data'])}."
+    pdf.multi_cell(0, 4.2, _latin1_safe(est_line), border="LR", wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", size=6.8)
+    pdf.set_text_color(82, 96, 113)
+    meta_line = (
+        f"Formula: {est.get('formula') or '-'} | "
+        f"Source: {est.get('source_file') or 'missing'} ({est.get('source_row') or '-'})"
+    )
+    pdf.multi_cell(0, 3.8, _latin1_safe(meta_line[:220]), border="LRB", wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+
+    # Compact Risk Path
+    rpath = summary.get("risk_path") or []
+    if rpath:
+        pdf.set_font("Helvetica", style="B", size=8.5)
+        pdf.set_text_color(15, 23, 42)
+        pdf.cell(0, 4.5, "Risk Path", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("Helvetica", size=7.3)
+        pdf.set_text_color(71, 85, 105)
+        chain = " -> ".join(f"{h['label']}: {h['entity']}" for h in rpath)
+        pdf.multi_cell(0, 3.8, _latin1_safe(chain[:280]), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(2.5)
+
+    # Assumptions & Missing Data Disclosure
+    missing = summary.get("missing_data") or []
+    pdf.set_font("Helvetica", style="B", size=8)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 4.2, "Causal Note & Missing Data", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", size=7)
+    pdf.set_text_color(82, 96, 113)
+    pdf.multi_cell(0, 3.5, _latin1_safe(str(summary.get("causal_note") or "")[:240]), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+    if missing:
+        pdf.multi_cell(0, 3.5, _latin1_safe("Missing: " + "; ".join(missing[:4])[:280]), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+
+    assumptions = est.get("assumptions") or []
+    if assumptions:
+        pdf.multi_cell(0, 3.5, _latin1_safe("Assumptions: " + " ".join(assumptions[:3])[:260]), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+
+    # Single-page footer
+    pdf.set_y(-11)
+    pdf.set_font("Helvetica", size=7)
+    pdf.set_text_color(100, 116, 139)
+    pdf.cell(0, 5, "NexusAI  |  One-Page Executive Risk Summary  |  Page 1/1", align="C")
+    return bytes(pdf.output())
+
+
+@router.get("/summary-pdf")
+def export_one_page_summary_pdf(
+    period: Optional[str] = Query(default=None),
+    supplier_id: Optional[str] = Query(default=None),
+    disruption_days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    company: Company = Depends(get_active_company),
+):
+    """Export a shareable 1-page A4 executive summary PDF strictly scoped to the active company."""
+    from backend.app.api.v1.analytics import get_executive_summary
+
+    summary = get_executive_summary(
+        period=period,
+        supplier_id=supplier_id,
+        disruption_days=disruption_days,
+        db=db,
+        company=company,
+    )
+    pdf_bytes = _render_one_page_summary_pdf(summary)
+    filename = _safe_filename(f"{company.name}_{summary.get('selected_period') or 'summary'}_brief", "pdf")
+    record_audit_event(
+        db,
+        user,
+        action="report.summary_pdf_exported",
+        target_type="report",
+        target_id=filename,
+        details={"company_id": company.id, "period": summary.get("selected_period"), "disruption_days": disruption_days},
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.post("/export")
 def export_report(
     payload: ReportExportRequest,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    user: User = Depends(get_current_user),
+    company: Company = Depends(get_active_company),
 ):
-    """Export a risk brief & scenario comparison as PDF, Markdown, or formula-safe CSV."""
+    """Export a risk brief & scenario comparison as PDF, Markdown, or formula-safe CSV scoped to the active company."""
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     rows: List[Dict[str, Any]] = []
     name_a: Optional[str] = None
@@ -288,10 +496,18 @@ def export_report(
     citations: List[Dict[str, Any]] = []
 
     if payload.snapshot_a_id and payload.snapshot_b_id:
-        snap_a = db.query(ScenarioSnapshot).filter(ScenarioSnapshot.id == payload.snapshot_a_id).first()
-        snap_b = db.query(ScenarioSnapshot).filter(ScenarioSnapshot.id == payload.snapshot_b_id).first()
+        snap_a = (
+            db.query(ScenarioSnapshot)
+            .filter(ScenarioSnapshot.id == payload.snapshot_a_id, ScenarioSnapshot.company_id == company.id)
+            .first()
+        )
+        snap_b = (
+            db.query(ScenarioSnapshot)
+            .filter(ScenarioSnapshot.id == payload.snapshot_b_id, ScenarioSnapshot.company_id == company.id)
+            .first()
+        )
         if not snap_a or not snap_b:
-            raise HTTPException(status_code=404, detail="One or both scenario snapshots were not found.")
+            raise HTTPException(status_code=404, detail="One or both scenario snapshots were not found in this workspace.")
         name_a = snap_a.name
         name_b = snap_b.name
         rows = _build_snapshot_comparison_rows(snap_a.metrics_json or {}, snap_b.metrics_json or {})
@@ -299,9 +515,13 @@ def export_report(
             narrative = snap_b.narrative_report or snap_a.narrative_report or ""
 
     if payload.run_id:
-        run = db.query(SynthesisRun).filter(SynthesisRun.id == payload.run_id).first()
+        run = (
+            db.query(SynthesisRun)
+            .filter(SynthesisRun.id == payload.run_id, SynthesisRun.company_id == company.id)
+            .first()
+        )
         if not run:
-            raise HTTPException(status_code=404, detail=f"Synthesis run '{payload.run_id}' not found.")
+            raise HTTPException(status_code=404, detail=f"Synthesis run '{payload.run_id}' not found in this workspace.")
         if not narrative:
             narrative = run.output_text or ""
         citations = run.citations_json or []

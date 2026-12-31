@@ -37,6 +37,11 @@ import {
   AdminUserRecord,
   AuditLogEntry,
   BackupStatus,
+  CompanyWorkspace,
+  DatasetSchemaField,
+  ExecutiveSummary,
+  PdfSuggestion,
+  ValidationSummary,
   OperationalAnalysisReport,
   ScenarioBenchmarkItem,
   ScenarioComparisonResult,
@@ -54,6 +59,31 @@ export const API_BASE = _rawApiBase
 
 const ACCESS_KEY = 'nexus_access_token';
 const REFRESH_KEY = 'nexus_refresh_token';
+const COMPANY_KEY = 'nexus_active_company_id';
+
+export function getActiveCompanyId(): string | null {
+  try {
+    return localStorage.getItem(COMPANY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveCompanyId(companyId: string | null) {
+  try {
+    if (companyId) localStorage.setItem(COMPANY_KEY, companyId);
+    else localStorage.removeItem(COMPANY_KEY);
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+function attachCompanyHeader(headers: Headers) {
+  const cid = getActiveCompanyId();
+  if (cid && !headers.has('X-Company-Id')) {
+    headers.set('X-Company-Id', cid);
+  }
+}
 
 export class ApiError extends Error {
   status: number;
@@ -106,6 +136,7 @@ async function request<T>(path: string, init?: RequestInit, retryOn401 = true): 
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
+  attachCompanyHeader(headers);
 
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -386,6 +417,7 @@ export const api = {
       model?: string;
       allow_fallback?: boolean;
       include_enterprise_context?: boolean;
+      cloud_consent?: boolean;
       context?: Record<string, unknown>;
     },
     handlers: {
@@ -400,6 +432,7 @@ export const api = {
     const token = getStoredAccessToken();
     const headers = new Headers({ 'Content-Type': 'application/json' });
     if (token) headers.set('Authorization', `Bearer ${token}`);
+    attachCompanyHeader(headers);
 
     let res = await fetch(`${API_BASE}/llm/stream`, {
       method: 'POST',
@@ -570,6 +603,7 @@ export const api = {
     const token = getStoredAccessToken();
     const headers = new Headers({ 'Content-Type': 'application/json' });
     if (token) headers.set('Authorization', `Bearer ${token}`);
+    attachCompanyHeader(headers);
     const res = await fetch(`${API_BASE}/reports/export`, {
       method: 'POST',
       headers,
@@ -607,6 +641,132 @@ export const api = {
     request(`/llm/runs/${encodeURIComponent(runId)}`, { method: 'DELETE' }),
 
   // Admin Governance, Audit Log & SQLite Backup
+  // Company Workspaces & Isolation
+  fetchCompanies: (): Promise<CompanyWorkspace[]> =>
+    request<CompanyWorkspace[]>('/companies'),
+
+  fetchExecutiveSummary: (params?: {
+    period?: string | null;
+    supplier_id?: string | null;
+    disruption_days?: number;
+  }): Promise<ExecutiveSummary> => {
+    const sp = new URLSearchParams();
+    if (params?.period) sp.set('period', params.period);
+    if (params?.supplier_id) sp.set('supplier_id', params.supplier_id);
+    if (params?.disruption_days) sp.set('disruption_days', String(params.disruption_days));
+    const qs = sp.toString();
+    return request<ExecutiveSummary>(`/analytics/summary${qs ? `?${qs}` : ''}`);
+  },
+
+  downloadSummaryPdf: async (params?: {
+    period?: string | null;
+    supplier_id?: string | null;
+    disruption_days?: number;
+  }): Promise<{ blob: Blob; filename: string }> => {
+    const sp = new URLSearchParams();
+    if (params?.period) sp.set('period', params.period);
+    if (params?.supplier_id) sp.set('supplier_id', params.supplier_id);
+    if (params?.disruption_days) sp.set('disruption_days', String(params.disruption_days));
+    const token = getStoredAccessToken();
+    const headers = new Headers();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    attachCompanyHeader(headers);
+    const res = await fetch(`${API_BASE}/reports/summary-pdf?${sp.toString()}`, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+    });
+    if (!res.ok) throw new ApiError(res.status, `Summary PDF export failed (${res.status})`);
+    const cd = res.headers.get('Content-Disposition') || '';
+    const match = /filename="?([^";]+)"?/.exec(cd);
+    return { blob: await res.blob(), filename: match ? match[1] : 'nexusai_summary.pdf' };
+  },
+
+  createCompany: (payload: { name: string; default_currency?: string }): Promise<CompanyWorkspace> =>
+    request<CompanyWorkspace>('/companies', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  setCompanyCloudConsent: (companyId: string, consent: boolean): Promise<CompanyWorkspace> =>
+    request<CompanyWorkspace>(`/companies/${encodeURIComponent(companyId)}/cloud-consent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ consent }),
+    }),
+
+  // Typed Dataset Schemas, Templates & PDF Suggestions
+  fetchDatasetSchemas: (): Promise<{
+    dataset_types: string[];
+    schemas: Record<string, DatasetSchemaField[]>;
+  }> => request('/data-sources/schemas'),
+
+  downloadDatasetTemplate: async (
+    datasetType: string,
+    format: 'csv' | 'xlsx' = 'csv'
+  ): Promise<{ blob: Blob; filename: string }> => {
+    const token = getStoredAccessToken();
+    const headers = new Headers();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    attachCompanyHeader(headers);
+    const res = await fetch(
+      `${API_BASE}/data-sources/templates/${encodeURIComponent(datasetType)}?format=${format}`,
+      { method: 'GET', headers, credentials: 'include' }
+    );
+    if (!res.ok) throw new ApiError(res.status, `Template download failed (${res.status})`);
+    return {
+      blob: await res.blob(),
+      filename: `nexusai_${datasetType}_template.${format}`,
+    };
+  },
+
+  previewTypedDataSource: (
+    file: File,
+    datasetType?: string,
+    columnMapping?: Record<string, string>
+  ): Promise<DataSourcePreview & { validation?: ValidationSummary | null; dataset_type?: string | null; pdf_suggestions_preview?: Array<Record<string, unknown>> }> => {
+    const form = new FormData();
+    form.append('file', file);
+    if (datasetType) form.append('dataset_type', datasetType);
+    if (columnMapping && Object.keys(columnMapping).length > 0) {
+      form.append('column_mapping', JSON.stringify(columnMapping));
+    }
+    return request('/data-sources/preview', { method: 'POST', body: form });
+  },
+
+  ingestTypedDataSource: (
+    file: File,
+    mapping: Record<string, string>,
+    datasetType?: string
+  ): Promise<DataSourceIngestResult & { typed_rows_written?: number; pdf_suggestions_created?: number; dataset_type?: string }> => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('column_mapping', JSON.stringify(mapping));
+    if (datasetType) form.append('dataset_type', datasetType);
+    return request('/data-sources/ingest', { method: 'POST', body: form });
+  },
+
+  fetchPdfSuggestions: (status?: string): Promise<PdfSuggestion[]> => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request<PdfSuggestion[]>(`/data-sources/suggestions${qs}`);
+  },
+
+  confirmPdfSuggestion: (
+    id: string,
+    payload?: { value?: string; period?: string; currency?: string }
+  ): Promise<PdfSuggestion> =>
+    request<PdfSuggestion>(`/data-sources/suggestions/${encodeURIComponent(id)}/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {}),
+    }),
+
+  rejectPdfSuggestion: (id: string): Promise<PdfSuggestion> =>
+    request<PdfSuggestion>(`/data-sources/suggestions/${encodeURIComponent(id)}/reject`, {
+      method: 'POST',
+    }),
+
   fetchAdminUsers: (): Promise<AdminUserRecord[]> =>
     request<AdminUserRecord[]>('/admin/users'),
 

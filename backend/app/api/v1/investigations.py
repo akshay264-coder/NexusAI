@@ -7,8 +7,16 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, sessionmaker
 
+from backend.app.core.company_data import (
+    load_company_financial_data,
+    load_company_inventory_data,
+    load_company_suppliers_data,
+)
 from backend.app.core.database import get_db, SessionLocal
+from backend.app.core.workspace import get_active_company, get_active_company_for_write
+from backend.app.graph.builder import get_company_graph_engine
 from backend.app.models.investigation import (
+    Company,
     Investigation,
     AgentTask,
     EvidenceItem,
@@ -35,12 +43,44 @@ def get_utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _init_graph_state(inv: Investigation, payload: InvestigationCreate) -> InvestigationState:
+def _init_graph_state(
+    inv: Investigation,
+    payload: InvestigationCreate,
+    db: Optional[Session] = None,
+    company: Optional[Company] = None,
+) -> InvestigationState:
+    input_datasets: Dict[str, Any] = {}
+    eval_flags: Optional[Dict[str, Any]] = None
+    if company is not None and not company.is_demo and db is not None:
+        fin_input, fin_sources, currency, _ = load_company_financial_data(db, company)
+        supps, supp_sources, _, _ = load_company_suppliers_data(db, company)
+        inv_items, inv_sources, _, _ = load_company_inventory_data(db, company)
+        input_datasets = {
+            "is_demo": False,
+            "company_id": company.id,
+            "currency": currency or company.default_currency,
+            "financials": fin_input.model_dump() if fin_input else None,
+            "financial_sources": fin_sources,
+            "suppliers": [s.model_dump() for s in supps],
+            "supplier_sources": supp_sources,
+            "inventory": [i.model_dump() for i in inv_items],
+            "inventory_sources": inv_sources,
+        }
+        eval_flags = {
+            "company_id": company.id,
+            "use_rag": True,
+            "use_graph": True,
+            "graph_engine": get_company_graph_engine(db, company),
+        }
+    elif company is not None and company.is_demo:
+        input_datasets = {"is_demo": True, "company_id": company.id, "currency": "USD"}
+        eval_flags = {"company_id": company.id, "use_rag": True, "use_graph": True}
+
     return {
         "investigation_id": inv.id,
         "user_query": inv.description or inv.title,
         "target_company": inv.target_entity,
-        "input_datasets": {},
+        "input_datasets": input_datasets,
         "scenario_parameters": payload.scenario_parameters or {},
         "financial_findings": None,
         "supplier_findings": None,
@@ -48,7 +88,7 @@ def _init_graph_state(inv: Investigation, payload: InvestigationCreate) -> Inves
         "scenario_findings": None,
         "propagation_findings": None,
         "graph_context": None,
-        "eval_flags": None,
+        "eval_flags": eval_flags,
         "evidence_references": [],
         "contradictions": [],
         "critic_approved": False,
@@ -89,10 +129,10 @@ def _run_and_persist(inv_id: str, state: InvestigationState, db_bind=None):
                 inv.status = final_state.get("investigation_status", "COMPLETED")
                 inv.updated_at = get_utc_now()
 
-                # Save Risk Score & Level if computed
+                # Save Risk Score & Level strictly if computed (never fabricate 68.5 / HIGH)
                 fin = final_state.get("financial_findings") or {}
-                inv.risk_score = fin.get("composite_financial_risk_score", 68.5)
-                inv.risk_level = fin.get("risk_level", "HIGH")
+                inv.risk_score = fin.get("composite_financial_risk_score")
+                inv.risk_level = fin.get("risk_level") or "CANNOT_CALCULATE"
 
                 # 1. Persist Agent Tasks (deduplicated per execution)
                 seen_task_ids = set()
@@ -191,32 +231,41 @@ def _run_and_persist(inv_id: str, state: InvestigationState, db_bind=None):
 @router.get("", response_model=List[InvestigationRead])
 def list_investigations(
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)),
+    company: Company = Depends(get_active_company),
 ):
-    """List persisted investigations ordered by creation timestamp."""
-    return db.query(Investigation).order_by(Investigation.created_at.desc()).all()
+    """List persisted investigations scoped to the active company workspace."""
+    return (
+        db.query(Investigation)
+        .filter(Investigation.company_id == company.id)
+        .order_by(Investigation.created_at.desc())
+        .all()
+    )
 
 
 @router.post("", response_model=InvestigationRead)
 def create_investigation(
     payload: InvestigationCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
+    company: Company = Depends(get_active_company_for_write),
 ):
-    """Create a new risk investigation entity in the database."""
+    """Create a new risk investigation scoped to the active company workspace."""
+    active_company = company if isinstance(company, Company) else None
+    is_demo = active_company.is_demo if active_company is not None else True
+    target = payload.target_entity if is_demo else active_company.name
     inv = Investigation(
+        company_id=active_company.id if active_company is not None else "demo-apex",
         title=payload.title,
         description=payload.description,
-        target_entity=payload.target_entity,
+        target_entity=target,
         status="CREATED",
-        risk_level="MEDIUM",
-        risk_score=50.0,
+        risk_level="MEDIUM" if is_demo else None,
+        risk_score=50.0 if is_demo else None,
     )
     db.add(inv)
     db.commit()
     db.refresh(inv)
 
-    state = _init_graph_state(inv, payload)
+    state = _init_graph_state(inv, payload, db=db, company=active_company)
     RUNNING_INVESTIGATIONS[inv.id] = {
         "status": "CREATED",
         "state": state,
@@ -244,10 +293,14 @@ def run_investigation(
     background_tasks: BackgroundTasks,
     async_mode: bool = False,
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.ANALYST)),
+    company: Company = Depends(get_active_company_for_write),
 ):
     """Trigger the LangGraph supervisor workflow for the investigation with persistent job tracking."""
-    inv = db.query(Investigation).filter(Investigation.id == id).first()
+    active_company = company if isinstance(company, Company) else None
+    q = db.query(Investigation).filter(Investigation.id == id)
+    if active_company is not None:
+        q = q.filter(Investigation.company_id == active_company.id)
+    inv = q.first()
     if not inv:
         raise HTTPException(status_code=404, detail="Investigation not found")
 
@@ -260,7 +313,7 @@ def run_investigation(
         )
         RUNNING_INVESTIGATIONS[id] = {
             "status": "CREATED",
-            "state": _init_graph_state(inv, create_payload),
+            "state": _init_graph_state(inv, create_payload, db=db, company=active_company),
         }
 
     job, is_new = BackgroundJobManager.enqueue_or_get(

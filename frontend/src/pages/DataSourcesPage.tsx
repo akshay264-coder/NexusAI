@@ -6,9 +6,12 @@ import {
   DataSourceIngestResult,
   DataSourcePreview,
   DataSourceRecord,
+  DatasetSchemaField,
   DocumentMetadata,
   EvidenceSearchResult,
+  PdfSuggestion,
   UploadedDataSource,
+  ValidationSummary,
 } from '../types';
 import {
   AlertBanner,
@@ -60,6 +63,11 @@ export const DataSourcesPage: React.FC<DataSourcesPageProps> = ({ onDataSourcesC
   const [error, setError] = useState<string | null>(null);
 
   // Module 1: Preview -> Mapping -> Ingest -> Result pipeline
+  const [datasetType, setDatasetType] = useState<'auto' | 'suppliers' | 'inventory' | 'financials' | 'links' | 'pdf'>('auto');
+  const [schemas, setSchemas] = useState<Record<string, DatasetSchemaField[]>>({});
+  const [validation, setValidation] = useState<ValidationSummary | null>(null);
+  const [suggestions, setSuggestions] = useState<PdfSuggestion[]>([]);
+  const [sugEdits, setSugEdits] = useState<Record<string, { value: string; period: string }>>({});
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<DataSourcePreview | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
@@ -75,14 +83,18 @@ export const DataSourcesPage: React.FC<DataSourcesPageProps> = ({ onDataSourcesC
     setLoading(true);
     setError(null);
     try {
-      const [docList, connList, srcList] = await Promise.all([
+      const [docList, connList, srcList, schemaRes, sugList] = await Promise.all([
         api.fetchDocuments(),
         api.fetchConnectorsStatus(),
         typeof api.fetchDataSources === 'function' ? api.fetchDataSources().catch(() => []) : Promise.resolve([]),
+        typeof api.fetchDatasetSchemas === 'function' ? api.fetchDatasetSchemas().catch(() => null) : Promise.resolve(null),
+        typeof api.fetchPdfSuggestions === 'function' ? api.fetchPdfSuggestions('pending').catch(() => []) : Promise.resolve([]),
       ]);
       setDocs(docList);
       setConnectors(connList);
       setSources(srcList);
+      if (schemaRes?.schemas) setSchemas(schemaRes.schemas);
+      setSuggestions(sugList);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load data sources.');
     } finally {
@@ -90,16 +102,39 @@ export const DataSourcesPage: React.FC<DataSourcesPageProps> = ({ onDataSourcesC
     }
   };
 
+  const handleDownloadTemplate = async (dtype: string, fmt: 'csv' | 'xlsx') => {
+    try {
+      const { blob, filename } = await api.downloadDatasetTemplate(dtype, fmt);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      pushToast(`Downloaded ${filename}.`, 'info');
+    } catch (err) {
+      setIngestError(err instanceof Error ? err.message : 'Failed to download template.');
+    }
+  };
+
   const handleSelectIngestFile = async (file: File) => {
     setIngestError(null);
     setIngestResult(null);
     setPreview(null);
+    setValidation(null);
     setPendingFile(file);
     setPreviewing(true);
     try {
-      const prev = await api.previewDataSource(file);
-      setPreview(prev);
-      setMapping(prev.suggested_mapping || {});
+      if (datasetType !== 'auto' && typeof api.previewTypedDataSource === 'function') {
+        const prev = await api.previewTypedDataSource(file, datasetType);
+        setPreview(prev);
+        setMapping(prev.suggested_mapping || {});
+        setValidation(prev.validation || null);
+      } else {
+        const prev = await api.previewDataSource(file);
+        setPreview(prev);
+        setMapping(prev.suggested_mapping || {});
+      }
     } catch (err) {
       setIngestError(err instanceof Error ? err.message : 'Failed to preview file.');
       setPendingFile(null);
@@ -108,14 +143,43 @@ export const DataSourcesPage: React.FC<DataSourcesPageProps> = ({ onDataSourcesC
     }
   };
 
+  const handleConfirmSuggestion = async (sug: PdfSuggestion) => {
+    const edited = sugEdits[sug.id];
+    try {
+      await api.confirmPdfSuggestion(sug.id, {
+        value: edited?.value ?? sug.suggested_value,
+        period: edited?.period ?? (sug.period || undefined),
+      });
+      setSuggestions((prev) => prev.filter((x) => x.id !== sug.id));
+      pushToast(`Confirmed ${sug.field_name} from ${sug.filename} (${sug.page_ref}).`, 'success');
+      onDataSourcesChanged?.();
+    } catch (err) {
+      setIngestError(err instanceof Error ? err.message : 'Failed to confirm suggestion.');
+    }
+  };
+
+  const handleRejectSuggestion = async (sug: PdfSuggestion) => {
+    try {
+      await api.rejectPdfSuggestion(sug.id);
+      setSuggestions((prev) => prev.filter((x) => x.id !== sug.id));
+      pushToast(`Rejected suggested value for ${sug.field_name}.`, 'info');
+    } catch (err) {
+      setIngestError(err instanceof Error ? err.message : 'Failed to reject suggestion.');
+    }
+  };
+
   const handleConfirmIngest = async () => {
     if (!pendingFile) return;
     setIngesting(true);
     setIngestError(null);
     try {
-      const res = await api.ingestDataSource(pendingFile, mapping);
+      const res =
+        datasetType !== 'auto' && typeof api.ingestTypedDataSource === 'function'
+          ? await api.ingestTypedDataSource(pendingFile, mapping, datasetType)
+          : await api.ingestDataSource(pendingFile, mapping);
       setIngestResult(res);
       setPreview(null);
+      setValidation(null);
       setPendingFile(null);
       pushToast(`Ingested ${res.records_ingested} records and added ${res.graph_nodes_added} graph node(s).`, 'success');
       onDataSourcesChanged?.();
@@ -238,14 +302,14 @@ export const DataSourcesPage: React.FC<DataSourcesPageProps> = ({ onDataSourcesC
       {/* Module 1: Live File Upload -> Preview & Mapping -> Graph/Vector Ingestion */}
       <Card
         title="Live Data Source Ingestion"
-        subtitle="Upload CSV, JSON, or PDF (max 10 MB) -> preview rows & map fields -> index into SQL, vectors & Knowledge Graph"
+        subtitle="Upload CSV, XLSX, JSON, or PDF (max 10 MB) -> preview rows, map fields & validate -> index into workspace tables, search index & graph"
         action={
           <label className="cursor-pointer px-3 py-1.5 rounded-md bg-nexus-btnPrimary hover:bg-nexus-btnPrimaryHover text-nexus-btnPrimaryText text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150">
             <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
             {previewing ? 'Parsing...' : 'Select File to Preview'}
             <input
               type="file"
-              accept=".csv,.json,.pdf"
+              accept=".csv,.xlsx,.json,.pdf"
               aria-label="Select file for live ingestion preview"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -259,6 +323,52 @@ export const DataSourcesPage: React.FC<DataSourcesPageProps> = ({ onDataSourcesC
       >
         <div className="space-y-4">
           {ingestError && <ErrorBanner message={ingestError} />}
+
+          {/* Dataset Type Selector + Downloadable CSV/XLSX Templates */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-nexus-border text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="ds-dataset-type" className="text-nexus-muted font-medium">
+                Dataset type
+              </label>
+              <Select
+                id="ds-dataset-type"
+                value={datasetType}
+                onChange={(e) => {
+                  setDatasetType(e.target.value as typeof datasetType);
+                  setValidation(null);
+                }}
+                className="w-48 py-1"
+              >
+                <option value="auto">Auto / General Upload</option>
+                <option value="suppliers">Suppliers (typed)</option>
+                <option value="inventory">Inventory (typed)</option>
+                <option value="financials">Financials (typed)</option>
+                <option value="links">Supply Links (Supplier-Part-Product)</option>
+                <option value="pdf">PDF Report (human review)</option>
+              </Select>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-nexus-muted mr-1">Templates:</span>
+              {(['suppliers', 'inventory', 'financials', 'links'] as const).map((dt) => (
+                <div key={dt} className="inline-flex items-center rounded border border-nexus-border overflow-hidden text-[10px] font-mono">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadTemplate(dt, 'csv')}
+                    className="px-1.5 py-0.5 bg-nexus-surface hover:bg-nexus-elevated text-nexus-text capitalize"
+                  >
+                    {dt} CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadTemplate(dt, 'xlsx')}
+                    className="px-1.5 py-0.5 bg-nexus-elevated hover:bg-nexus-hover text-nexus-muted border-l border-nexus-border"
+                  >
+                    XLSX
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
 
           {/* Step progress strip */}
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-nexus-muted">
@@ -340,18 +450,68 @@ export const DataSourcesPage: React.FC<DataSourcesPageProps> = ({ onDataSourcesC
                   >
                     Cancel
                   </Button>
-                  <Button size="sm" loading={ingesting} onClick={handleConfirmIngest}>
+                  <Button
+                    size="sm"
+                    loading={ingesting}
+                    disabled={validation !== null && !validation.is_valid}
+                    onClick={handleConfirmIngest}
+                  >
                     {ingesting ? 'Ingesting...' : 'Confirm Ingestion'}
                   </Button>
                 </div>
               </div>
 
+              {validation && (
+                <div
+                  role="status"
+                  className={`rounded-md border p-3 text-xs space-y-2 ${
+                    validation.is_valid
+                      ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive-border)]'
+                      : 'bg-[var(--status-critical-bg)] border-[var(--status-critical-border)]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-medium text-nexus-text">
+                    <span>
+                      {validation.is_valid
+                        ? 'Validation passed — ready to ingest'
+                        : `Validation failed: ${validation.error_count} blocking error(s)`}
+                    </span>
+                    <span className="font-mono text-[11px] text-nexus-muted tabular-nums">
+                      {validation.detected_currency ? `Currency: ${validation.detected_currency} · ` : ''}
+                      {validation.warning_count} warning(s)
+                    </span>
+                  </div>
+                  {validation.errors.length > 0 && (
+                    <ul className="space-y-1 text-[11px] text-[var(--status-critical)] max-h-32 overflow-y-auto">
+                      {validation.errors.slice(0, 12).map((err, i) => (
+                        <li key={`ve-${i}`} className="font-mono">
+                          [{err.row} / {err.column}] {err.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {validation.warnings.length > 0 && (
+                    <ul className="space-y-1 text-[11px] text-[var(--status-warning)] max-h-24 overflow-y-auto">
+                      {validation.warnings.slice(0, 8).map((w, i) => (
+                        <li key={`vw-${i}`} className="font-mono">
+                          [{w.row} / {w.column}] {w.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
               {preview.file_type !== 'pdf' && preview.columns.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
-                  {MAPPING_FIELDS.map((field) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                  {(datasetType !== 'auto' && schemas[datasetType]?.length
+                    ? schemas[datasetType]
+                    : MAPPING_FIELDS.map((m) => ({ ...m, type: 'str', required: false, example: '' }))
+                  ).map((field) => (
                     <div key={field.key}>
                       <label htmlFor={`map-${field.key}`} className="block text-[11px] text-nexus-muted mb-1">
                         {field.label}
+                        {field.required && <span className="text-[var(--status-critical)] ml-0.5">*</span>}
                       </label>
                       <Select
                         id={`map-${field.key}`}
@@ -412,6 +572,90 @@ export const DataSourcesPage: React.FC<DataSourcesPageProps> = ({ onDataSourcesC
               <Button variant="secondary" size="sm" onClick={() => setIngestResult(null)}>
                 Dismiss
               </Button>
+            </div>
+          )}
+
+          {suggestions.length > 0 && (
+            <div className="pt-3 border-t border-nexus-border space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-medium text-nexus-text">
+                  PDF Suggested Values — Human Review Required ({suggestions.length})
+                </div>
+                <span className="text-[11px] text-nexus-muted">
+                  Candidates never affect analytics until confirmed.
+                </span>
+              </div>
+              <ResponsiveTable caption="Pending PDF-extracted numeric suggestions">
+                <thead className="bg-nexus-elevated text-nexus-muted border-b border-nexus-border">
+                  <tr>
+                    <th className="py-2 px-3 font-medium">Source &amp; Page</th>
+                    <th className="py-2 px-3 font-medium">Field</th>
+                    <th className="py-2 px-3 font-medium">Value</th>
+                    <th className="py-2 px-3 font-medium">Period</th>
+                    <th className="py-2 px-3 font-medium">Excerpt</th>
+                    <th className="py-2 px-3 font-medium text-right">Review</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-nexus-border text-xs">
+                  {suggestions.map((sug) => {
+                    const edit = sugEdits[sug.id];
+                    return (
+                      <tr key={sug.id} className="hover:bg-nexus-elevated/40">
+                        <td className="py-2 px-3 font-mono text-[11px] whitespace-nowrap">
+                          {sug.filename} ({sug.page_ref})
+                        </td>
+                        <td className="py-2 px-3 font-mono text-[11px] text-nexus-text whitespace-nowrap">
+                          {sug.field_name}
+                        </td>
+                        <td className="py-2 px-3">
+                          <Input
+                            value={edit?.value ?? sug.suggested_value}
+                            onChange={(e) =>
+                              setSugEdits((prev) => ({
+                                ...prev,
+                                [sug.id]: {
+                                  value: e.target.value,
+                                  period: prev[sug.id]?.period ?? (sug.period || ''),
+                                },
+                              }))
+                            }
+                            aria-label={`Edit value for ${sug.field_name}`}
+                            className="w-28 py-1 text-xs font-mono tabular-nums"
+                          />
+                        </td>
+                        <td className="py-2 px-3">
+                          <Input
+                            value={edit?.period ?? (sug.period || '')}
+                            onChange={(e) =>
+                              setSugEdits((prev) => ({
+                                ...prev,
+                                [sug.id]: {
+                                  value: prev[sug.id]?.value ?? sug.suggested_value,
+                                  period: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="2025-Q1"
+                            aria-label={`Edit period for ${sug.field_name}`}
+                            className="w-24 py-1 text-xs font-mono"
+                          />
+                        </td>
+                        <td className="py-2 px-3 text-[11px] text-nexus-muted max-w-xs truncate" title={sug.excerpt || ''}>
+                          {sug.excerpt}
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
+                          <Button size="sm" onClick={() => handleConfirmSuggestion(sug)}>
+                            Confirm
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => handleRejectSuggestion(sug)}>
+                            Reject
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </ResponsiveTable>
             </div>
           )}
 

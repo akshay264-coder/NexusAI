@@ -13,6 +13,7 @@ import { api } from '../services/api';
 import { FinancialAnalysisReport, MetricResult } from '../types';
 import {
   AlertBanner,
+  CalculationDetails,
   Card,
   ErrorBanner,
   LoadingState,
@@ -31,14 +32,16 @@ const MetricTile: React.FC<{ label: string; metric: MetricResult; period: string
   const [showFormula, setShowFormula] = useState(false);
 
   const formattedValue = !metric.is_available
-    ? 'Unavailable'
+    ? 'Cannot calculate'
     : metric.unit === 'USD'
     ? formatCurrency(metric.value, true)
     : metric.unit === 'percentage'
     ? `${formatNumber(metric.value, 1)}%`
     : metric.unit === 'days'
     ? `${formatNumber(metric.value, 1)} days`
-    : `${formatNumber(metric.value, 2)}x`;
+    : metric.unit === 'ratio'
+    ? `${formatNumber(metric.value, 2)}x`
+    : `${metric.unit} ${formatNumber(metric.value, 0)}`;
 
   return (
     <div className="p-3.5 rounded-md bg-nexus-elevated/60 border border-nexus-border hover:border-nexus-borderStrong transition-colors duration-150 space-y-2 flex flex-col justify-between">
@@ -73,9 +76,21 @@ const MetricTile: React.FC<{ label: string; metric: MetricResult; period: string
 
       {!metric.is_available && (
         <p className="text-[11px] text-[var(--status-warning)] leading-snug">
-          Missing source inputs; not treated as zero.
+          {metric.missing_fields?.length
+            ? `Cannot calculate — missing: ${metric.missing_fields.join(', ')}`
+            : 'Missing source inputs; not treated as zero.'}
         </p>
       )}
+
+      <CalculationDetails
+        label={label}
+        formula={metric.formula}
+        status={metric.status}
+        inputsUsed={metric.inputs_used}
+        sources={metric.sources}
+        assumptions={metric.assumptions}
+        missingFields={metric.missing_fields}
+      />
 
       {showFormula && (
         <div className="pt-2 border-t border-nexus-border text-[11px] space-y-1 text-nexus-muted">
@@ -142,8 +157,16 @@ export const FinancialPage: React.FC = () => {
         />
         <StatCard
           label="Composite Risk Score"
-          value={`${formatNumber(report.composite_financial_risk_score, 1)} / 100`}
-          detail="Lower score indicates stronger solvency"
+          value={
+            report.composite_financial_risk_score !== null && report.composite_financial_risk_score !== undefined
+              ? `${formatNumber(report.composite_financial_risk_score, 1)} / 100`
+              : 'Cannot calculate'
+          }
+          detail={
+            report.data_status === 'missing_data'
+              ? `Missing: ${(report.missing_inputs || []).slice(0, 2).join(', ') || 'financials dataset'}`
+              : 'Lower score indicates stronger solvency'
+          }
           badge={report.risk_level}
         />
         <StatCard

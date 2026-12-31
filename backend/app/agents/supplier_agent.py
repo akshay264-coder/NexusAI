@@ -27,12 +27,18 @@ class SupplierAgent(BaseAgent):
         )
 
         try:
-            # 1. Resolve supplier records
-            custom_supp = state.get("input_datasets", {}).get("suppliers")
-            if custom_supp:
+            # 1. Resolve supplier records strictly (NO demo fallback for real companies)
+            datasets = state.get("input_datasets") or {}
+            is_demo = datasets.get("is_demo", True)
+            flags = state.get("eval_flags") or {}
+            company_id = flags.get("company_id") or datasets.get("company_id")
+            custom_supp = datasets.get("suppliers")
+            if custom_supp is not None and len(custom_supp) > 0:
                 suppliers = [SupplierRecord(**s) for s in custom_supp]
-            else:
+            elif is_demo:
                 suppliers = _load_default_suppliers()
+            else:
+                suppliers = []
 
             # 2. Call deterministic Supplier Intelligence Engine (Phase 2 reuse!)
             report = SupplierRiskEngine.analyze(suppliers)
@@ -52,13 +58,16 @@ class SupplierAgent(BaseAgent):
             }
             state["evidence_references"].append(ev)
 
-            # RAG Retrieval: Query knowledge base for supplier agreements and facility records when enabled
-            flags = state.get("eval_flags") or {}
+            # RAG Retrieval: Query knowledge base scoped strictly to company_id
             if flags.get("use_rag", True):
                 retriever = flags.get("retriever") or default_retriever
                 top_k = int(flags.get("top_k", 2))
                 retrieved_docs = retriever.search(
-                    RetrievalQuery(query=f"supplier single source annual spend lead time procurement {state['user_query']}", top_k=top_k)
+                    RetrievalQuery(
+                        query=f"supplier single source annual spend lead time procurement {state['user_query']}",
+                        top_k=top_k,
+                        company_id=company_id,
+                    )
                 )
                 for r in retrieved_docs:
                     state["evidence_references"].append({
@@ -78,7 +87,7 @@ class SupplierAgent(BaseAgent):
 
             # Graph Context: map supplier dependencies & connected facilities/components when enabled
             if flags.get("use_graph", True):
-                kg = get_graph_engine()
+                kg = flags.get("graph_engine") or get_graph_engine()
                 supp_deps = []
                 for s in suppliers[:5]:
                     tr = kg.traverse(

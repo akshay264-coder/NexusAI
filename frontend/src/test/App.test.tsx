@@ -9,6 +9,8 @@ vi.mock('../services/api', async () => {
     ...actual,
     api: {
       fetchHealth: vi.fn(),
+      fetchExecutiveSummary: vi.fn(),
+      downloadSummaryPdf: vi.fn(),
       fetchFinancialAnalysis: vi.fn(),
       fetchSupplierRisk: vi.fn(),
       fetchOperationalReport: vi.fn(),
@@ -399,17 +401,90 @@ beforeEach(() => {
       },
     },
   }));
+  vi.mocked(api.fetchExecutiveSummary).mockResolvedValue({
+    company_id: 'co-test',
+    company_name: 'Northstar Robotics',
+    is_demo: false,
+    currency: 'USD',
+    selected_period: '2025-Q2',
+    previous_period: '2025-Q1',
+    available_periods: ['2025-Q1', '2025-Q2'],
+    available_suppliers: [
+      {
+        supplier_id: 'NR-SUP-1',
+        name: 'Nordic Actuator GmbH',
+        country: 'Germany',
+        criticality_score: 88,
+        criticality_tier: 'CRITICAL',
+        single_source: true,
+        lead_time_days: 40,
+        spend_share_pct: 80,
+      },
+    ],
+    cause_verified: false,
+    causal_note: 'Historical profit changes are NOT attributed to a supplier outage unless proven by uploaded records.',
+    answers: {
+      what_happened: 'In 2025-Q2 vs. 2025-Q1, sales fell by USD 100.0K (-10.0%) and profit fell by USD 250.0K (-125.0%).',
+      how_much_money: 'Actual profit change (2025-Q2 vs. 2025-Q1): -USD 250.0K. Separate what-if estimate if Nordic Actuator GmbH stops for 30 days: USD 300.0K in sales at risk.',
+      why: 'We cannot prove from the uploaded files that a supplier caused this drop in profit.',
+      what_should_we_do: ['Qualify a backup supplier for Nordic Actuator GmbH because it is currently single-source.'],
+    },
+    actual_results: {
+      revenue: { key: 'revenue', label: 'Revenue (sales)', value: 900000, previous_value: 1000000, abs_delta: -100000, pct_delta: -10, status: 'calculated', unit: 'money', currency: 'USD', period: '2025-Q2', previous_period: '2025-Q1', formula: 'revenue (reported directly)', source_file: 'nr_fin.csv', source_row: 'row:2', assumptions: ['Reported directly.'], missing_fields: [], plain_explanation: 'Total sales.' },
+      profit_or_loss: { key: 'profit_or_loss', label: 'Profit or loss', value: -50000, previous_value: 200000, abs_delta: -250000, pct_delta: -125, status: 'calculated', unit: 'money', currency: 'USD', period: '2025-Q2', previous_period: '2025-Q1', formula: 'net_income (reported directly)', source_file: 'nr_fin.csv', source_row: 'row:2', assumptions: ['Reported directly.'], missing_fields: [], plain_explanation: 'Net profit or loss.' },
+      cash: { key: 'cash', label: 'Cash on hand', value: 250000, previous_value: 400000, abs_delta: -150000, pct_delta: -37.5, status: 'calculated', unit: 'money', currency: 'USD', period: '2025-Q2', previous_period: '2025-Q1', formula: 'cash_and_equivalents', source_file: 'nr_fin.csv', source_row: 'row:2', assumptions: [], missing_fields: [], plain_explanation: 'Available cash.' },
+      debt: { key: 'debt', label: 'Total debt', value: null, previous_value: null, abs_delta: null, pct_delta: null, status: 'cannot_calculate', unit: 'money', currency: 'USD', period: '2025-Q2', previous_period: '2025-Q1', formula: 'total_debt (or short_term_debt + long_term_debt)', source_file: 'nr_fin.csv', source_row: 'row:2', assumptions: [], missing_fields: ['total_debt', 'long_term_debt'], plain_explanation: 'Total debt.' },
+      current_ratio: { key: 'current_ratio', label: 'Current ratio', value: 1.5, previous_value: 2.0, abs_delta: -0.5, pct_delta: -25, status: 'calculated', unit: 'ratio', currency: 'USD', period: '2025-Q2', previous_period: '2025-Q1', formula: 'current_assets / current_liabilities', source_file: 'nr_fin.csv', source_row: 'row:2', assumptions: [], missing_fields: [], plain_explanation: 'Short-term coverage.' },
+    },
+    estimated_loss: {
+      is_estimate: true,
+      label: 'Estimated loss (if supplier stops)',
+      status: 'calculated',
+      supplier_id: 'NR-SUP-1',
+      supplier_name: 'Nordic Actuator GmbH',
+      disruption_days: 30,
+      part_id: 'NR-PART-1',
+      part_name: 'Servo Actuator',
+      product_name: 'Northstar Arm X1',
+      buffer_days: 10,
+      net_downtime_days: 20,
+      estimated_revenue_at_risk: 300000,
+      currency: 'USD',
+      period: '2025-Q2',
+      formula: 'max(0, outage_days - (current_stock / daily_usage)) * daily_revenue_impact',
+      source_file: 'nr_inventory.csv',
+      source_row: 'row:1',
+      sources: [{ filename: 'nr_inventory.csv', page_or_row: 'row:1' }],
+      assumptions: ['Hypothetical estimate only.'],
+      missing_fields: [],
+    },
+    trend: [
+      { period: '2025-Q1', revenue: 1000000, profit_or_loss: 200000, cash: 400000, debt: null, currency: 'USD' },
+      { period: '2025-Q2', revenue: 900000, profit_or_loss: -50000, cash: 250000, debt: null, currency: 'USD' },
+    ],
+    risk_path: [
+      { step: 1, label: 'Supplier stops', entity: 'Nordic Actuator GmbH', detail: '30-day halt', tone: 'critical' },
+      { step: 2, label: 'Estimated sales at risk', entity: 'USD 300.0K', detail: 'Estimate only', tone: 'critical' },
+    ],
+    missing_data: ['Total debt (2025-Q2): missing total_debt, long_term_debt.'],
+  });
+  vi.mocked(api.downloadSummaryPdf).mockResolvedValue({
+    blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+    filename: 'northstar_2025_q2_brief.pdf',
+  });
   localStorage.clear();
+  window.history.replaceState(null, '', '/');
   document.documentElement.dataset.theme = 'light';
   document.documentElement.classList.remove('dark');
 });
 
 describe('NexusAI Frontend Phase 6', () => {
   it('renders Overview dashboard with real API metrics and handles error state', async () => {
+    window.history.replaceState(null, '', '/overview');
     render(<App initialView="workspace" />);
     await waitFor(
       () => {
-        expect(screen.getByText('Cross-Domain Financial & Supply Chain Command')).toBeInTheDocument();
+        expect(screen.getByText('Biggest supplier risk')).toBeInTheDocument();
         expect(screen.getByText('$18.75M')).toBeInTheDocument();
       },
       { timeout: 10000 }
@@ -451,19 +526,27 @@ describe('NexusAI Frontend Phase 6', () => {
     fireEvent.click(screen.getByRole('button', { name: /Knowledge Graph/i }));
     await waitFor(
       () => {
-        expect(screen.getByText('Pacific Silicon Foundry')).toBeInTheDocument();
+        expect(screen.getAllByText('Pacific Silicon Foundry').length).toBeGreaterThan(0);
       },
       { timeout: 5000 }
     );
-    fireEvent.click(screen.getByText('Pacific Silicon Foundry'));
+    fireEvent.click(screen.getAllByText('Pacific Silicon Foundry')[0]);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Trace downstream paths/i })).toBeInTheDocument();
+      // Labelled fields instead of raw JSON dump
+      expect(screen.getByText('Country')).toBeInTheDocument();
+      expect(screen.getByText('Taiwan')).toBeInTheDocument();
+      expect(screen.queryByText(/"country":/i)).not.toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole('button', { name: /Trace downstream paths/i }));
     await waitFor(() => {
       expect(api.traceGraphEntity).toHaveBeenCalledWith('SUP-001', 'downstream', 6);
       expect(screen.getByText(/Found 1 path/i)).toBeInTheDocument();
     });
+    const showAllBtn = screen.getByRole('button', { name: /Show all nodes/i });
+    expect(showAllBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(showAllBtn);
+    expect(screen.getByRole('button', { name: /Highest-risk path/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('runs Scenario simulation and side-by-side comparison', async () => {
@@ -702,6 +785,7 @@ describe('NexusAI Frontend Phase 6', () => {
 
   it('displays loading skeletons cleanly while Overview API calls resolve', async () => {
     vi.mocked(api.fetchFinancialAnalysis).mockImplementationOnce(() => new Promise(() => {}));
+    window.history.replaceState(null, '', '/overview');
     render(<App initialView="workspace" />);
     await waitFor(
       () => {
@@ -1092,7 +1176,7 @@ describe('NexusAI Frontend Phase 6', () => {
     render(<App />);
     expect(
       screen.getByRole('heading', {
-        name: /Supply-chain risk analysis that checks its own math\./i,
+        name: /Know which supplier can hurt your cash, before it does\./i,
       })
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/Live preview of SUP-001/i)).toBeInTheDocument();
@@ -1100,10 +1184,10 @@ describe('NexusAI Frontend Phase 6', () => {
     expect(screen.getByText('Run deterministic math')).toBeInTheDocument();
     expect(screen.getByText('Verify with a critic')).toBeInTheDocument();
     expect(screen.getByText('Brief leadership')).toBeInTheDocument();
-    expect(screen.getByText('0.36 to 0.97')).toBeInTheDocument();
+    expect(screen.queryByText(/0\.36 to 0\.97/i)).not.toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
     expect(screen.getByText('38 nodes, 59 edges')).toBeInTheDocument();
-    expect(screen.getByText('105 automated tests')).toBeInTheDocument();
+    expect(screen.getByText('107 automated tests')).toBeInTheDocument();
   });
 
   it('launches live workspace immediately via demoLogin() when clicking Open live demo', async () => {
@@ -1156,7 +1240,7 @@ describe('NexusAI Frontend Phase 6', () => {
     });
   });
 
-  it('renders 6-stage Multi-Agent Execution Trace and completes stages during stream synthesis', async () => {
+  it('shows verdict first and expands collapsible agent timeline to track stream stages', async () => {
     vi.mocked(api.streamLLM).mockImplementationOnce(async (_payload, handlers) => {
       handlers.onMeta?.({ mode: 'demo', provider: 'demo-deterministic', model: 'demo-v1', is_demo_mode: true });
       handlers.onToken('Risk ');
@@ -1166,7 +1250,15 @@ describe('NexusAI Frontend Phase 6', () => {
 
     render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Investigations/i }));
-    const trace = await screen.findByLabelText(/Multi-agent execution trace/i, undefined, { timeout: 5000 });
+
+    const toggleBtn = await screen.findByRole('button', { name: /Agent timeline/i }, { timeout: 5000 });
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText(/Multi-agent execution trace/i)).not.toBeInTheDocument();
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+
+    const trace = await screen.findByLabelText(/Multi-agent execution trace/i);
     for (const stage of ['Supervisor', 'Financial Engine', 'Supplier & Graph', 'Ops Risk', 'Critic Check', 'Final Report']) {
       expect(trace).toHaveTextContent(stage);
     }
@@ -1181,8 +1273,8 @@ describe('NexusAI Frontend Phase 6', () => {
   it('shows 2-hop blast-radius summary, Reset Focus, and Investigate this Entity handoff on KnowledgeGraphPage', async () => {
     render(<App initialView="workspace" />);
     fireEvent.click(screen.getByRole('button', { name: /Knowledge Graph/i }));
-    const nodeEl = await screen.findByText('Pacific Silicon Foundry', undefined, { timeout: 5000 });
-    fireEvent.click(nodeEl);
+    const nodeEls = await screen.findAllByText('Pacific Silicon Foundry', undefined, { timeout: 5000 });
+    fireEvent.click(nodeEls[0]);
 
     await waitFor(() => {
       expect(screen.getByText(/2-Hop Blast Radius/i)).toBeInTheDocument();
@@ -1195,7 +1287,7 @@ describe('NexusAI Frontend Phase 6', () => {
     expect((promptBox as HTMLTextAreaElement).value).toContain('Pacific Silicon Foundry');
   });
 
-  it('shows dismissible 3-step Demo Guide inside workspace only and persists dismissal in localStorage', async () => {
+  it('shows dismissible 3-step Demo Guide inside workspace only and marks steps done only after action succeeds', async () => {
     localStorage.removeItem('nexusai_demo_guide_v1');
 
     // Absent on LandingView
@@ -1203,10 +1295,16 @@ describe('NexusAI Frontend Phase 6', () => {
     expect(screen.queryByLabelText(/3-step demo guide/i)).not.toBeInTheDocument();
     unmount();
 
-    // Visible in authenticated workspace, marks steps complete, and persists dismissal
+    // Visible in authenticated workspace: visiting a tab alone does NOT mark it complete
     const view = render(<App initialView="workspace" />);
     expect(screen.getByLabelText(/3-step demo guide/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /2\. Inspect Risk Graph/i }));
+    const nodeEls = await screen.findAllByText('Pacific Silicon Foundry', undefined, { timeout: 5000 });
+    const afterVisit = JSON.parse(localStorage.getItem('nexusai_demo_guide_v1') || '{}');
+    expect(afterVisit?.steps?.graph).toBeFalsy();
+
+    // Clicking a node (actually inspecting the graph) marks step 2 complete
+    fireEvent.click(nodeEls[0]);
     await waitFor(() => {
       const saved = JSON.parse(localStorage.getItem('nexusai_demo_guide_v1') || '{}');
       expect(saved?.steps?.graph).toBe(true);
@@ -1336,5 +1434,86 @@ describe('NexusAI Frontend Phase 6', () => {
     fireEvent.click(screen.getByRole('button', { name: /Primary supplier/i }));
     expect(screen.getByRole('listbox')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /SUP-001/i })).toBeInTheDocument();
+  });
+
+  it('syncs workspace URL routes on navigation, popstate Back, and deep links', async () => {
+    window.history.replaceState(null, '', '/financial');
+    const view = render(<App initialView="workspace" />);
+    await waitFor(() => {
+      expect(screen.getByText('2.69x')).toBeInTheDocument();
+    });
+    expect(window.location.pathname).toBe('/financial');
+
+    fireEvent.click(screen.getByRole('button', { name: /Supplier Intelligence/i }));
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/suppliers');
+    });
+
+    window.history.replaceState(null, '', '/financial');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await waitFor(() => {
+      expect(screen.getByText('2.69x')).toBeInTheDocument();
+    });
+    view.unmount();
+  });
+
+  it('derives the top Overview risk card dynamically from API rankings and routes See why to /graph?entity=', async () => {
+    window.history.replaceState(null, '', '/overview');
+    render(<App initialView="workspace" />);
+    const hero = await screen.findByRole('region', { name: /Highest supplier risk summary/i });
+    expect(hero).toHaveTextContent('Pacific Silicon Foundry');
+    expect(hero).toHaveTextContent('$18.75M');
+    expect(hero).toHaveTextContent('30d');
+
+    fireEvent.click(screen.getByRole('button', { name: /See why/i }));
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/graph');
+      expect(window.location.search).toBe('?entity=SUP-001');
+    });
+  });
+
+  it('renders plain-English Summary screen separating Actual Results from Estimated Loss with tap-to-explain and 1-page PDF export', async () => {
+    render(<App initialView="workspace" />);
+    // Default / opens Summary screen
+    expect(await screen.findByText('1. What happened?')).toBeInTheDocument();
+    expect(screen.getByText('2. How much money is affected?')).toBeInTheDocument();
+    expect(screen.getByText('3. Why?')).toBeInTheDocument();
+    expect(screen.getByText('4. What should we do?')).toBeInTheDocument();
+    expect(screen.getByText(/cannot prove from the uploaded files/i)).toBeInTheDocument();
+    expect(screen.getByText(/Estimate · not actual loss/i)).toBeInTheDocument();
+
+    // Missing debt renders Cannot calculate naming missing field
+    expect(screen.getByText('Cannot calculate')).toBeInTheDocument();
+    expect(screen.getByText(/Missing: total_debt, long_term_debt/i)).toBeInTheDocument();
+
+    // Tap-to-explain plain-English glossary for Current ratio
+    const explainBtn = screen.getByRole('button', { name: /Explain Current ratio/i });
+    fireEvent.click(explainBtn);
+    expect(screen.getByRole('note')).toHaveTextContent(/short-term assets can pay bills/i);
+
+    // Formula & source disclosure reveals formula, file, row, period & currency
+    const detailBtns = screen.getAllByRole('button', { name: /Formula & source/i });
+    fireEvent.click(detailBtns[0]);
+    expect(screen.getByText(/nr_fin\.csv \(row:2\)/i)).toBeInTheDocument();
+
+    // Period selector switches quarters cleanly
+    fireEvent.change(screen.getByLabelText(/^Period$/i), { target: { value: '2025-Q1' } });
+    await waitFor(() => {
+      expect(api.fetchExecutiveSummary).toHaveBeenCalledWith(
+        expect.objectContaining({ period: '2025-Q1' })
+      );
+    });
+
+    // Download 1-page PDF button triggers summary PDF endpoint
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-summary-pdf');
+    URL.revokeObjectURL = vi.fn();
+    fireEvent.click(screen.getByRole('button', { name: /Download 1-page PDF/i }));
+    await waitFor(() => {
+      expect(api.downloadSummaryPdf).toHaveBeenCalled();
+    });
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
   });
 });
